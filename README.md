@@ -61,9 +61,10 @@ felület és a szerver is elutasít.
 
 ## Saját átvételi idősáv szezonális termékekhez
 
-A frissített weboldal közzététele előtt alkalmazd a
+A saját átvételi idősávok beállítása előtt alkalmazd a
 `supabase/migrations/0006_seasonal_pickup_hours.sql` migrációt a Supabase
-projektben, a `0005_pickup_slot_validation.sql` után.
+projektben, a `0005_pickup_slot_validation.sql` után. Addig a rendelési oldal
+a meglévő heti idősávokat használja.
 
 Az admin **Kínálat → Szezonális termékek** részében a karácsonyi termékeknél
 mindkét átvételi dátum legyen **2026. december 23.** Az **Átvétel kezdete**

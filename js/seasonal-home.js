@@ -11,9 +11,11 @@
       return el;
     }
     try {
-      const { data, error } = await window.cremesSupabase().from('products')
-        .select('id,name,dietary_tags,image_url,is_available,product_kind,seasonal_price_huf,order_until,pickup_from,pickup_until,pickup_time_from,pickup_time_until')
-        .eq('product_kind', 'seasonal').eq('is_available', true).order('sort_order');
+      const { data, error } = await rules.selectWithPickupHours(
+        columns => window.cremesSupabase().from('products').select(columns)
+          .eq('product_kind', 'seasonal').eq('is_available', true).order('sort_order'),
+        'id,name,dietary_tags,image_url,is_available,product_kind,seasonal_price_huf,order_until,pickup_from,pickup_until'
+      );
       if (error) throw error;
       function render() {
         cards.replaceChildren();

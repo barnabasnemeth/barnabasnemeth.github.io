@@ -10,7 +10,7 @@ const cake = { ...active, id: 'dddddddd-dddd-dddd-dddd-dddddddddddd', name: 'Tor
 const christmas = { ...active, pickup_from: '2026-12-23', pickup_until: '2026-12-23', pickup_time_from: '10:00:00', pickup_time_until: '12:00:00' };
 const settle = () => new Promise(resolve => setTimeout(resolve, 25));
 
-async function page(file, rows, scripts, now = '2026-10-19T08:00:00Z') {
+async function page(file, rows, scripts, now = '2026-10-19T08:00:00Z', legacySchema = false) {
   const errors = [];
   const vc = new VirtualConsole();
   vc.on('jsdomError', e => errors.push(e));
@@ -32,15 +32,23 @@ async function page(file, rows, scripts, now = '2026-10-19T08:00:00Z') {
     rpc: async () => ({ data: true }),
     from(table) {
       let list = table === 'products' ? [...rows] : table === 'order_settings' ? [settings] : table === 'pickup_slots' ? Array.from({ length: 7 }, (_, weekday) => ({ weekday, label: '12–14', sort_order: 0 })) : [];
-      let op = 'read'; let payload;
+      let op = 'read'; let payload; let selection = '';
       const q = {
-        select() { return q; }, order() { return q; }, limit() { return q; },
+        select(columns) { selection = columns || ''; return q; }, order() { return q; }, limit() { return q; },
         eq(k, v) { list = list.filter(r => r[k] === v); return q; },
         update(value) { op = 'update'; payload = value; return q; },
         insert(value) { op = 'insert'; payload = value; return q; },
         delete() { op = 'delete'; return q; },
         single() { return Promise.resolve({ data: list[0], error: null }); },
         then(resolve, reject) {
+          if (legacySchema && table === 'products') {
+            if (selection.includes('pickup_time_from')) {
+              return Promise.resolve({ error: { code: '42703', message: 'column products.pickup_time_from does not exist' } }).then(resolve, reject);
+            }
+            if (payload && Object.hasOwn(payload, 'pickup_time_from')) {
+              return Promise.resolve({ error: { code: 'PGRST204', message: "Could not find the 'pickup_time_from' column of 'products' in the schema cache" } }).then(resolve, reject);
+            }
+          }
           if (op === 'update') list.forEach(r => Object.assign(r, payload));
           if (op === 'insert') rows.push({ id: 'new-id', ...payload });
           if (op === 'delete') list.forEach(r => rows.splice(rows.indexOf(r), 1));
@@ -80,6 +88,32 @@ test('homepage hides seasonal section when no product is active', async () => {
   const { dom, w } = await page('index.html', [hidden, cake], ['js/seasonal.js', 'js/seasonal-home.js']);
   try { assert.equal(w.document.getElementById('seasonal-home')?.hidden, true); }
   finally { dom.window.close(); }
+});
+
+test('the homepage and checkout catalogs work before the pickup-hours migration', async () => {
+  const rows = [active, cake];
+  const home = await page('index.html', rows, ['js/seasonal.js', 'js/seasonal-home.js'], undefined, true);
+  const order = await page('rendeles/index.html', rows, ['js/seasonal.js', 'js/order-page.js', 'inline'], undefined, true);
+  try {
+    assert.match(home.w.document.getElementById('seasonal-home-cards').textContent, /Ünnepi bejgli/);
+    const doc = order.w.document;
+    doc.querySelector('#seasonalProductsGrid .add-to-cart-btn').click();
+    assert.deepEqual(Array.from(order.w.cremesSlotsForDate('2026-10-19')), ['12–14']);
+    assert.match(doc.getElementById('productsGrid').textContent, /Torta/);
+  } finally { home.dom.window.close(); order.dom.window.close(); }
+});
+
+test('admin can save a seasonal product without custom hours before the migration', async () => {
+  const rows = [{ ...active }];
+  const { dom, w } = await page('admin.html', rows, ['js/seasonal.js', 'js/admin.js'], undefined, true);
+  try {
+    const doc = w.document;
+    doc.querySelector('[data-edit-seasonal]').click();
+    doc.getElementById('seasonalName').value = 'Régi átvételi rend';
+    doc.getElementById('seasonalForm').dispatchEvent(new w.Event('submit', { cancelable: true }));
+    await settle();
+    assert.equal(rows[0].name, 'Régi átvételi rend');
+  } finally { dom.window.close(); }
 });
 for (const orderPage of ['rendeles.html', 'rendeles/index.html']) {
 test(orderPage + ': Christmas items offer only their configured pickup slot', async () => {

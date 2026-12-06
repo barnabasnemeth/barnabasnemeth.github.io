@@ -16,6 +16,13 @@
   function onlySeasonal(products) {
     return products.length > 0 && products.every(p => p.product_kind === 'seasonal');
   }
+  function missingPickupHours(error) {
+    return ['42703', 'PGRST204'].includes(error?.code) && /pickup_time_(from|until)/.test(error.message || '');
+  }
+  async function selectWithPickupHours(query, columns) {
+    const result = await query(columns + ',pickup_time_from,pickup_time_until');
+    return missingPickupHours(result.error) ? query(columns) : result;
+  }
   function pickupBounds(products, today, leadDays) {
     const dt = new Date(today + 'T12:00:00Z');
     dt.setUTCDate(dt.getUTCDate() + (onlySeasonal(products) ? 0 : leadDays));
@@ -97,5 +104,5 @@
       img.classList.add('seasonal-logo');
     });
   }
-  window.CremesSeasonal = { LOGO, budapestNow, isOrderable, onlySeasonal, pickupBounds, pickupHours, pickupLabel, slotFitsHours, pickupSlotStart, pickupSlotAllowed, dateLabel, deadlineLabel, imageUrl, applyImageFallback };
+  window.CremesSeasonal = { LOGO, budapestNow, isOrderable, onlySeasonal, missingPickupHours, selectWithPickupHours, pickupBounds, pickupHours, pickupLabel, slotFitsHours, pickupSlotStart, pickupSlotAllowed, dateLabel, deadlineLabel, imageUrl, applyImageFallback };
 })();

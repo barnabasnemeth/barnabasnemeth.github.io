@@ -28,10 +28,10 @@
   async function fetchOrderData() {
     const client = window.cremesSupabase();
     const [productsRes, settingsRes, slotsRes, blackoutsRes] = await Promise.all([
-      client.from('products')
-        .select('id,name,dietary_tags,image_url,show_on_homepage,is_available,sort_order,product_kind,seasonal_price_huf,order_until,pickup_from,pickup_until,pickup_time_from,pickup_time_until,product_prices(slices,price_huf)')
-        .eq('is_available', true)
-        .order('sort_order'),
+      window.CremesSeasonal.selectWithPickupHours(
+        columns => client.from('products').select(columns).eq('is_available', true).order('sort_order'),
+        'id,name,dietary_tags,image_url,show_on_homepage,is_available,sort_order,product_kind,seasonal_price_huf,order_until,pickup_from,pickup_until,product_prices(slices,price_huf)'
+      ),
       client.from('order_settings').select('*').eq('id', 1).single(),
       client.from('pickup_slots').select('weekday,label,sort_order').order('sort_order'),
       client.from('blackout_ranges').select('starts_on,ends_on,blocks_cakes_only,message').order('starts_on')

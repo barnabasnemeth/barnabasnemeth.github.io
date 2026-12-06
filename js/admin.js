@@ -1206,7 +1206,18 @@
       return;
     }
     const id = $('seasonalId').value;
-    const { error } = id ? await client().from('products').update(payload).eq('id', id).eq('product_kind', 'seasonal') : await client().from('products').insert(payload);
+    const save = values => id
+      ? client().from('products').update(values).eq('id', id).eq('product_kind', 'seasonal')
+      : client().from('products').insert(values);
+    let { error } = await save(payload);
+    if (CremesSeasonal.missingPickupHours(error)) {
+      if (payload.pickup_time_from) {
+        toastError(new Error('A saját átvételi idősáv mentéséhez előbb alkalmazd a 0006-os adatbázis-migrációt.'));
+        return;
+      }
+      const { pickup_time_from, pickup_time_until, ...legacyPayload } = payload;
+      ({ error } = await save(legacyPayload));
+    }
     if (error) { toastError(error); return; }
     closeDrawer();
     toastOk('Szezonális termék mentve');
