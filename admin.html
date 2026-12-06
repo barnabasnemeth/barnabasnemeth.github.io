@@ -665,7 +665,11 @@
                             <div class="field"><label for="seasonalFrom">Átvehető ettől</label><input id="seasonalFrom" class="input" type="date" required></div>
                             <div class="field"><label for="seasonalUntil">Átvehető eddig</label><input id="seasonalUntil" class="input" type="date" required></div>
                         </div>
-                        <p class="hint">Mindkét napot beleértve, az átvételi idősávok és a teljes zárások figyelembevételével.</p>
+                        <div class="form-grid">
+                            <div class="field"><label for="seasonalTimeFrom">Átvétel kezdete</label><input id="seasonalTimeFrom" class="input" type="time"></div>
+                            <div class="field"><label for="seasonalTimeUntil">Átvétel vége</label><input id="seasonalTimeUntil" class="input" type="time"></div>
+                        </div>
+                        <p class="hint">Az idősáv magyar idő szerint minden megadott átvételi napra érvényes. Ha mindkét óramező üres, a heti idősávok érvényesek. A teljes zárások ilyenkor is számítanak.</p>
                     </section>
                     <label class="switch"><input id="seasonalActive" type="checkbox" checked><span class="switch-track" aria-hidden="true"></span><span class="switch-text"></span><span class="switch-label">Aktív</span></label>
                 </form>

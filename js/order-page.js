@@ -29,7 +29,7 @@
     const client = window.cremesSupabase();
     const [productsRes, settingsRes, slotsRes, blackoutsRes] = await Promise.all([
       client.from('products')
-        .select('id,name,dietary_tags,image_url,show_on_homepage,is_available,sort_order,product_kind,seasonal_price_huf,order_until,pickup_from,pickup_until,product_prices(slices,price_huf)')
+        .select('id,name,dietary_tags,image_url,show_on_homepage,is_available,sort_order,product_kind,seasonal_price_huf,order_until,pickup_from,pickup_until,pickup_time_from,pickup_time_until,product_prices(slices,price_huf)')
         .eq('is_available', true)
         .order('sort_order'),
       client.from('order_settings').select('*').eq('id', 1).single(),
@@ -53,6 +53,8 @@
         order_until: row.order_until,
         pickup_from: row.pickup_from,
         pickup_until: row.pickup_until,
+        pickup_time_from: row.pickup_time_from,
+        pickup_time_until: row.pickup_time_until,
         id: row.id,
         name: row.name,
         dietaryTags: row.dietary_tags || '',
@@ -74,11 +76,19 @@
 
   function cremesSlotsForDate(dateStr) {
     if (!dateStr || !window.CREMES_ORDER) return [];
-    if (cremesPickupBlock(dateStr, cartProducts().some(p => Number(p.cartSlices) > 0))) return [];
+    const products = cartProducts();
+    if (cremesPickupBlock(dateStr, products.some(p => Number(p.cartSlices) > 0))) return [];
+    const rules = window.CremesSeasonal;
+    const hours = rules.pickupHours(products);
+    if (hours?.empty) return [];
+    if (hours && rules.onlySeasonal(products)) {
+      return rules.pickupSlotAllowed(products, dateStr, hours.label, leadDays()) ? [hours.label] : [];
+    }
     const day = weekdayOf(dateStr);
     return window.CREMES_ORDER.slots
       .filter(slot => Number(slot.weekday) === day)
-      .filter(slot => window.CremesSeasonal.pickupSlotAllowed(cartProducts(), dateStr, slot.label, leadDays()))
+      .filter(slot => !hours || rules.slotFitsHours(slot.label, hours))
+      .filter(slot => rules.pickupSlotAllowed(products, dateStr, slot.label, leadDays()))
       .sort((a, b) => a.sort_order - b.sort_order)
       .map(slot => slot.label);
   }
@@ -110,6 +120,7 @@
     const expired = products.find(p => p.product_kind === 'seasonal' && !window.CremesSeasonal.isOrderable(p));
     if (expired) return 'A(z) „' + expired.name + '” rendelése lezárult. Kérjük, távolítsa el a kosárból.';
     if (pickupBounds().empty) return 'A kosár termékeihez nincs közös átvételi nap. Kérjük, adja le őket külön rendelésben.';
+    if (window.CremesSeasonal.pickupHours(products)?.empty) return 'A kosár termékeihez nincs közös átvételi idősáv. Kérjük, adja le őket külön rendelésben.';
     return '';
   }
 
@@ -120,27 +131,26 @@
     input.min = bounds.min;
     if (bounds.max) input.max = bounds.max;
     else input.removeAttribute('max');
-    const problem = cartProblem() || cremesPickupBlock(input.value, cartProducts().some(p => Number(p.cartSlices) > 0));
+    const products = cartProducts();
+    const hours = window.CremesSeasonal.pickupHours(products);
+    const seasonal = products.some(p => p.product_kind === 'seasonal');
+    let problem = cartProblem() || cremesPickupBlock(input.value, products.some(p => Number(p.cartSlices) > 0));
+    if (!problem && input.value && !cremesSlotsForDate(input.value).length) {
+      problem = 'Erre a napra nincs választható átvételi idősáv.';
+    }
     input.setCustomValidity(problem);
     const message = document.getElementById('seasonalPickupMessage');
     if (message) {
-      const seasonal = cartProducts().some(p => p.product_kind === 'seasonal');
-      message.textContent = problem || (seasonal ? 'A kosár alapján átvehető: ' + bounds.min + ' – ' + bounds.max + '. A beállított idősávok és zárások érvényesek.' : '');
+      const dates = bounds.min === bounds.max ? bounds.min : bounds.min + ' – ' + bounds.max;
+      message.textContent = problem || (seasonal ? 'A kosár alapján átvehető: ' + dates + (hours ? ', ' + hours.label : '') + '.' : '');
       message.hidden = !message.textContent;
       message.classList.toggle('text-danger', !!problem);
     }
     const warning = document.getElementById('urgencyWarning');
     if (warning) warning.classList.toggle('d-none', !input.value || !cremesIsRush(input.value));
     const rushNotice = document.querySelector('[data-rush-notice]');
-    if (rushNotice) rushNotice.hidden = window.CremesSeasonal.onlySeasonal(cartProducts());
+    if (rushNotice) rushNotice.hidden = window.CremesSeasonal.onlySeasonal(products);
     if (typeof window.updatePickupSlots === 'function') window.updatePickupSlots();
-    const slot = document.getElementById('atvetel_intervallum');
-    if (slot) {
-      const available = input.value ? cremesSlotsForDate(input.value) : [];
-      if (!problem && input.value && !available.length) {
-        input.setCustomValidity('Erre a napra nincs választható átvételi idősáv.');
-      }
-    }
   }
 
   function cremesDayDiff(dateStr) {

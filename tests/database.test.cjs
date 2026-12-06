@@ -115,9 +115,55 @@ test('seasonal order rules are enforced by PostgreSQL', async t => {
       await db.exec("delete from pickup_slots where label='12–14'");
       await assert.rejects(submit([seasonal]), /idősáv/);
     });
+    await t.test('custom seasonal windows are enforced on submitted date and slot', async () => {
+      await clock('2026-12-20T08:00:00Z');
+      try {
+        await db.exec(`update products set pickup_from='2026-12-23', pickup_until='2026-12-23',
+          order_until='2026-12-23 09:59', pickup_time_from='10:00', pickup_time_until='12:00'
+          where id='${seasonal.product_id}'`);
+        const day = '2026-12-23';
+        const result = (await submit([seasonal], day, '10:00–12:00')).rows[0].result;
+        const order = await db.query('select pickup_slot from orders where order_number=$1', [result.order_number]);
+        assert.equal(order.rows[0].pickup_slot, '10:00–12:00');
+        await assert.rejects(submit([seasonal], day, '12:00–14:00'), /idősáv/);
+        await assert.rejects(submit([seasonal], day, '10:00–11:00'), /idősáv/);
+        await assert.rejects(submit([seasonal], '2026-12-24', '10:00–12:00'), /átvételi időszak/);
+        await assert.rejects(submit([cake], day, '10:00–12:00'), /idősáv/);
+        await assert.rejects(submit([seasonal, cake], day, '10:00–12:00'), /idősáv/);
+        await db.exec(`update products set pickup_time_until='14:00' where id='${seasonal.product_id}'`);
+        assert.equal((await submit([seasonal, cake], day, '12:00–14:00')).rows[0].result.ok, true);
+        await db.exec(`insert into products
+          (id,name,product_kind,seasonal_price_huf,order_until,pickup_from,pickup_until,pickup_time_from,pickup_time_until)
+          values ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb','Másik bejgli','seasonal',2500,
+          '2026-12-22 18:00','2026-12-23','2026-12-23','11:00','13:00')`);
+        const second = { ...seasonal, product_id: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb' };
+        assert.equal((await submit([seasonal, second], day, '11:00–13:00')).rows[0].result.ok, true);
+        await assert.rejects(submit([seasonal, second], day, '10:00–14:00'), /idősáv/);
+        await db.exec("update products set pickup_time_from='13:00',pickup_time_until='15:00' where id='bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'");
+        await db.exec(`update products set pickup_time_until='13:00' where id='${seasonal.product_id}'`);
+        await assert.rejects(submit([seasonal, second], day, '13:00–14:00'), /idősáv/);
+        await db.exec("insert into blackout_ranges(starts_on,ends_on,blocks_cakes_only) values ('2026-12-23','2026-12-23',false)");
+        await assert.rejects(submit([seasonal], day, '10:00–13:00'), /nincs átvétel/);
+        await db.exec("delete from blackout_ranges where starts_on='2026-12-23'");
+        await assert.rejects(db.exec(`update products set pickup_time_until=null where id='${seasonal.product_id}'`), /check constraint/);
+        await assert.rejects(db.exec(`update products set pickup_time_until='10:00' where id='${seasonal.product_id}'`), /check constraint/);
+        await assert.rejects(db.exec(`update products set pickup_time_from='10:00:01' where id='${seasonal.product_id}'`), /check constraint/);
+      } finally { await clock('2026-10-19T08:00:00Z'); }
+    });
     await t.test('invalid seasonal configuration cannot be stored', async () => {
       await assert.rejects(db.exec("update products set pickup_until=pickup_from-1 where product_kind='seasonal'"), /check constraint/);
       await assert.rejects(db.exec("update products set seasonal_price_huf=null where product_kind='seasonal'"), /check constraint/);
+    });
+    await t.test('a custom pickup slot cannot end inside the skipped Budapest spring hour', async () => {
+      await clock('2026-03-28T08:00:00Z');
+      try {
+        await db.exec(`update products set pickup_from='2026-03-29', pickup_until='2026-03-29',
+          order_until='2026-03-29 01:00', pickup_time_from='01:00', pickup_time_until='02:30'
+          where id='${seasonal.product_id}'`);
+        await assert.rejects(submit([seasonal], '2026-03-29', '01:00–02:30'), /idősáv.*érvénytelen/);
+        await db.exec(`update products set pickup_time_until='03:30' where id='${seasonal.product_id}'`);
+        assert.equal((await submit([seasonal], '2026-03-29', '01:00–03:30')).rows[0].result.ok, true);
+      } finally { await clock('2026-10-19T08:00:00Z'); }
     });
     await t.test('anonymous users cannot see inactive products or edit the catalog', async () => {
       await db.exec("update products set is_available=false where product_kind='seasonal'; set role anon");

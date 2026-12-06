@@ -12,7 +12,7 @@
     }
     try {
       const { data, error } = await window.cremesSupabase().from('products')
-        .select('id,name,dietary_tags,image_url,is_available,seasonal_price_huf,order_until,pickup_from,pickup_until')
+        .select('id,name,dietary_tags,image_url,is_available,product_kind,seasonal_price_huf,order_until,pickup_from,pickup_until,pickup_time_from,pickup_time_until')
         .eq('product_kind', 'seasonal').eq('is_available', true).order('sort_order');
       if (error) throw error;
       function render() {
@@ -36,7 +36,7 @@
             .forEach(tag => badges.append(element('span', 'cake-badge', tag)));
           body.append(badges, element('p', 'seasonal-card__price', new Intl.NumberFormat('hu-HU').format(row.seasonal_price_huf) + ' Ft / db'));
           body.append(element('p', 'seasonal-card__dates', 'Rendelhető: ' + rules.deadlineLabel(row.order_until) + '-ig'));
-          body.append(element('p', 'seasonal-card__dates', 'Átvehető: ' + rules.dateLabel(row.pickup_from) + ' – ' + rules.dateLabel(row.pickup_until)));
+          body.append(element('p', 'seasonal-card__dates', 'Átvehető: ' + rules.pickupLabel(row)));
           if (rules.isOrderable(row)) {
             const link = element('a', 'btn cake-collection__order', 'Megrendelem ↗');
             link.href = '/rendeles#seasonalOrderSection';

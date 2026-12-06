@@ -50,3 +50,10 @@ test('pickup slots reject unreadable times and the missing spring hour', () => {
     assert.equal(api.pickupSlotAllowed([seasonal], '2026-03-29', label, 2, new Date('2026-03-28T08:00:00Z')), false, label);
   }
 });
+
+test('a custom pickup slot cannot end inside the skipped Budapest spring hour', () => {
+  const product = { ...seasonal, pickup_time_from: '01:00', pickup_time_until: '02:30' };
+  const now = new Date('2026-03-28T08:00:00Z');
+  assert.equal(api.pickupSlotAllowed([product], '2026-03-29', '01:00–02:30', 2, now), false);
+  assert.equal(api.pickupSlotAllowed([{ ...product, pickup_time_until: '03:30' }], '2026-03-29', '01:00–03:30', 2, now), true);
+});

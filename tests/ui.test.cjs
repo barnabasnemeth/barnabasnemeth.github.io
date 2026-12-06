@@ -7,6 +7,7 @@ const active = { id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', name: 'Ünnepi bejg
 const expired = { ...active, id: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', name: 'Lejárt ajánlat', order_until: '2020-01-01T18:00:00' };
 const hidden = { ...active, id: 'cccccccc-cccc-cccc-cccc-cccccccccccc', name: 'Inaktív ajánlat', is_available: false };
 const cake = { ...active, id: 'dddddddd-dddd-dddd-dddd-dddddddddddd', name: 'Torta', product_kind: 'cake', product_prices: [{ slices: 8, price_huf: 14000 }] };
+const christmas = { ...active, pickup_from: '2026-12-23', pickup_until: '2026-12-23', pickup_time_from: '10:00:00', pickup_time_until: '12:00:00' };
 const settle = () => new Promise(resolve => setTimeout(resolve, 25));
 
 async function page(file, rows, scripts, now = '2026-10-19T08:00:00Z') {
@@ -60,12 +61,13 @@ async function page(file, rows, scripts, now = '2026-10-19T08:00:00Z') {
 }
 
 test('homepage shows active seasonal products after cakes, with logo and closed label', async () => {
-  const { dom, w, errors } = await page('index.html', [active, expired, hidden, cake], ['js/seasonal.js', 'js/seasonal-home.js']);
+  const { dom, w, errors } = await page('index.html', [christmas, expired, hidden, cake], ['js/seasonal.js', 'js/seasonal-home.js']);
   try {
     const section = w.document.getElementById('seasonal-home');
     assert.ok(section, 'seasonal homepage section exists');
     assert.equal(section.hidden, false);
     assert.match(section.textContent, /Ünnepi bejgli/);
+    assert.match(section.textContent, /2026\. 12\. 23\. 10:00–12:00/);
     assert.match(section.textContent, /A rendelés lezárult/);
     assert.doesNotMatch(section.textContent, /Inaktív ajánlat/);
     assert.equal(section.querySelector('img').getAttribute('src'), '/images/logo.png');
@@ -80,6 +82,40 @@ test('homepage hides seasonal section when no product is active', async () => {
   finally { dom.window.close(); }
 });
 for (const orderPage of ['rendeles.html', 'rendeles/index.html']) {
+test(orderPage + ': Christmas items offer only their configured pickup slot', async () => {
+  const { dom, w, errors, setNow } = await page(orderPage, [christmas, cake], ['js/seasonal.js', 'js/order-page.js', 'inline']);
+  try {
+    const doc = w.document;
+    const grid = doc.getElementById('seasonalProductsGrid');
+    assert.match(grid.textContent, /2026\. 12\. 23\. 10:00–12:00/);
+    grid.querySelector('.add-to-cart-btn').click();
+    const date = doc.getElementById('atvetel_napja');
+    assert.equal(date.min, '2026-12-23');
+    assert.equal(date.max, '2026-12-23');
+    assert.match(doc.getElementById('seasonalPickupMessage').textContent, /10:00–12:00/);
+    date.value = '2026-12-23';
+    date.dispatchEvent(new w.Event('change'));
+    const slot = doc.getElementById('atvetel_intervallum');
+    const offered = () => Array.from(slot.options, option => option.value).filter(Boolean);
+    assert.deepEqual(offered(), ['10:00–12:00']);
+    doc.querySelector('#productsGrid .add-to-cart-btn').click();
+    assert.deepEqual(offered(), []);
+    assert.match(date.validationMessage, /idősáv/);
+    doc.querySelectorAll('#orderItemsTableBody [data-remove-id]')[1].click();
+    slot.value = '10:00–12:00';
+    for (const [id, value] of Object.entries({ nev: 'Teszt Elek', email: 'test@example.com', telefonszam: '+36301234567' })) doc.getElementById(id).value = value;
+    doc.getElementById('btnSummary').click();
+    const summary = doc.getElementById('summaryModal');
+    assert.equal(summary.classList.contains('show'), true);
+    assert.match(summary.textContent, /10:00–12:00/);
+    assert.equal(w.buildSheetPayload().atvetel_intervallum, '10:00–12:00');
+    setNow('2026-12-23T09:00:00Z');
+    w.cremesRefreshPickupConstraints();
+    assert.deepEqual(offered(), [], 'the slot closes at 10:00 Budapest time');
+    assert.deepEqual(errors, []);
+  } finally { dom.window.close(); }
+});
+
 test(orderPage + ': seasonal cart, mixed cart and removal obey pickup and fee rules', async () => {
   const { dom, w, errors } = await page(orderPage, [active, expired, hidden, cake], ['js/seasonal.js', 'js/order-page.js', 'inline']);
   try {
@@ -125,18 +161,30 @@ test('admin can add and edit seasonal products with Budapest deadline and logo p
     add.click();
     assert.equal(w.document.getElementById('seasonalForm').hidden, false);
     assert.equal(w.document.getElementById('seasonalPreview').getAttribute('src'), '/images/logo.png');
-    for (const [id, value] of Object.entries({ seasonalName: 'Új finomság', seasonalPrice: '3200', seasonalTags: 'GM', seasonalDeadline: '2026-10-28T18:00', seasonalFrom: '2026-10-29', seasonalUntil: '2026-10-31' })) w.document.getElementById(id).value = value;
+    for (const [id, value] of Object.entries({ seasonalName: 'Új finomság', seasonalPrice: '3200', seasonalTags: 'GM', seasonalDeadline: '2026-10-28T18:00', seasonalFrom: '2026-10-29', seasonalUntil: '2026-10-31', seasonalTimeFrom: '10:00' })) w.document.getElementById(id).value = value;
+    const timeUntil = w.document.getElementById('seasonalTimeUntil');
+    w.document.getElementById('seasonalForm').dispatchEvent(new w.Event('submit', { cancelable: true }));
+    await settle();
+    assert.equal(rows.length, 2, 'a half-configured slot cannot be saved');
+    assert.match(timeUntil.validationMessage, /mindkét/);
+    timeUntil.value = '12:00';
+    timeUntil.dispatchEvent(new w.Event('input'));
     w.document.getElementById('seasonalForm').dispatchEvent(new w.Event('submit', { cancelable: true }));
     await settle();
     assert.match(w.document.getElementById('seasonalList').textContent, /Új finomság/);
     w.document.querySelector('[data-edit-seasonal="new-id"]').click();
     assert.equal(w.document.getElementById('seasonalDeadline').value, '2026-10-28T18:00');
+    assert.equal(w.document.getElementById('seasonalTimeFrom').value, '10:00');
+    assert.equal(timeUntil.value, '12:00');
+    w.document.getElementById('seasonalTimeFrom').value = '';
+    timeUntil.value = '';
     w.document.getElementById('seasonalName').value = 'Módosított finomság';
     w.document.getElementById('seasonalActive').checked = false;
     w.document.getElementById('seasonalForm').dispatchEvent(new w.Event('submit', { cancelable: true }));
     await settle();
     assert.match(w.document.getElementById('seasonalList').textContent, /Módosított finomság/);
     assert.equal(rows.find(r => r.id === 'new-id').is_available, false);
+    assert.equal(rows.find(r => r.id === 'new-id').pickup_time_until, null);
     assert.deepEqual(errors, []);
   } finally { dom.window.close(); }
 });

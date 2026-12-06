@@ -58,3 +58,20 @@ de az átvételi sávnak még a jövőben kell kezdődnie.
 Az idősávok címkéje például `12–14` vagy `12:00–14:00` lehet (kötőjel,
 félkvirtmínusz és kvirtmínusz is elfogadott). Nem értelmezhető időpontot a
 felület és a szerver is elutasít.
+
+## Saját átvételi idősáv szezonális termékekhez
+
+A frissített weboldal közzététele előtt alkalmazd a
+`supabase/migrations/0006_seasonal_pickup_hours.sql` migrációt a Supabase
+projektben, a `0005_pickup_slot_validation.sql` után.
+
+Az admin **Kínálat → Szezonális termékek** részében a karácsonyi termékeknél
+mindkét átvételi dátum legyen **2026. december 23.** Az **Átvétel kezdete**
+mezőbe **10:00**, az **Átvétel vége** mezőbe **12:00** kerüljön. A **Rendelhető
+eddig** mező külön szabályozza, mikor zárul a rendelés.
+
+A megadott órák minden kiválasztott átvételi napra érvényesek. Ha mindkét
+óramező üres, a termék a heti idősávokat használja, amennyiben a kosárban nincs
+saját átvételi órákkal rendelkező szezonális termék. Több saját sávnál a közös
+időtartam választható. Vegyes kosárnál a heti sávnak teljesen bele kell férnie
+ebbe az időtartamba. A teljes zárások saját sáv esetén is érvényesek.

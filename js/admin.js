@@ -1139,7 +1139,7 @@
             h('p', { text: money(row.seasonal_price_huf) + ' / db' }),
             dotLabel(row.is_available, 'Aktív', 'Inaktív'),
             h('p', { class: 'hint', text: 'Rendelhető: ' + CremesSeasonal.deadlineLabel(row.order_until) }),
-            h('p', { class: 'hint', text: 'Átvehető: ' + CremesSeasonal.dateLabel(row.pickup_from) + ' – ' + CremesSeasonal.dateLabel(row.pickup_until) }),
+            h('p', { class: 'hint', text: 'Átvehető: ' + CremesSeasonal.pickupLabel(row) }),
             row.is_available && !CremesSeasonal.isOrderable(row) ? h('p', { class: 'hint', text: 'A rendelés lezárult' }) : null,
             h('div', { class: 'card-foot' }, moveGroup(row.id, index, state.seasonal.length),
               h('button', { class: 'btn btn-secondary', type: 'button', text: 'Szerkesztés', 'data-edit-seasonal': row.id }))
@@ -1168,8 +1168,11 @@
     $('seasonalDeadline').value = row ? row.order_until.slice(0, 16) : '';
     $('seasonalFrom').value = row ? row.pickup_from : '';
     $('seasonalUntil').value = row ? row.pickup_until : '';
+    $('seasonalTimeFrom').value = row?.pickup_time_from?.slice(0, 5) || '';
+    $('seasonalTimeUntil').value = row?.pickup_time_until?.slice(0, 5) || '';
     $('seasonalActive').checked = row ? row.is_available : true;
     $('seasonalUntil').setCustomValidity('');
+    $('seasonalTimeUntil').setCustomValidity('');
     updateSeasonalPreview();
     openDrawer({ title: row ? 'Szezonális termék szerkesztése' : 'Új szezonális termék', kicker: 'Szezonális termékek', panel: 'seasonal', formId: 'seasonalForm', deletable: !!row });
   }
@@ -1182,12 +1185,24 @@
       dietary_tags: $('seasonalTags').value.trim(),
       order_until: $('seasonalDeadline').value,
       pickup_from: $('seasonalFrom').value, pickup_until: $('seasonalUntil').value,
+      pickup_time_from: $('seasonalTimeFrom').value || null,
+      pickup_time_until: $('seasonalTimeUntil').value || null,
       is_available: $('seasonalActive').checked, show_on_homepage: true,
       sort_order: Number($('seasonalSort').value) || 0
     };
     if (payload.pickup_from > payload.pickup_until) {
       $('seasonalUntil').setCustomValidity('A zárónap nem lehet korábbi a kezdőnapnál.');
       $('seasonalUntil').reportValidity();
+      return;
+    }
+    const timeError = Boolean(payload.pickup_time_from) !== Boolean(payload.pickup_time_until)
+      ? 'Add meg mindkét átvételi időpontot.'
+      : payload.pickup_time_from && payload.pickup_time_from >= payload.pickup_time_until
+        ? 'Az átvétel vége legyen később a kezdeténél.'
+        : '';
+    if (timeError) {
+      $('seasonalTimeUntil').setCustomValidity(timeError);
+      $('seasonalTimeUntil').reportValidity();
       return;
     }
     const id = $('seasonalId').value;
@@ -1672,6 +1687,7 @@
     $('seasonalImage').addEventListener('input', updateSeasonalPreview);
     CremesSeasonal.applyImageFallback($('seasonalPreview'));
     ['seasonalFrom', 'seasonalUntil'].forEach(id => $(id).addEventListener('input', () => $('seasonalUntil').setCustomValidity('')));
+    ['seasonalTimeFrom', 'seasonalTimeUntil'].forEach(id => $(id).addEventListener('input', () => $('seasonalTimeUntil').setCustomValidity('')));
     $('seasonalList').addEventListener('click', event => {
       handleMove(event, 'products', state.seasonal, loadSeasonal);
       const button = event.target.closest('[data-edit-seasonal]');

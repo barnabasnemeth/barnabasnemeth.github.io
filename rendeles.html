@@ -1425,7 +1425,7 @@ function updateFloatingCart() {
                         <div>
                             <div class="product-name">${escapeHtml(name)}</div>
                             ${badge ? `<div class="product-badge">Mentességek: ${escapeHtml(badge)}</div>` : ''}
-                            ${seasonal ? `<p class="small text-muted mb-1">Rendelhető: ${escapeHtml(CremesSeasonal.deadlineLabel(product.order_until))}-ig</p><p class="small text-muted mb-1">Átvehető: ${escapeHtml(CremesSeasonal.dateLabel(product.pickup_from))} – ${escapeHtml(CremesSeasonal.dateLabel(product.pickup_until))}</p>` : ''}
+                            ${seasonal ? `<p class="small text-muted mb-1">Rendelhető: ${escapeHtml(CremesSeasonal.deadlineLabel(product.order_until))}-ig</p><p class="small text-muted mb-1">Átvehető: ${escapeHtml(CremesSeasonal.pickupLabel(product))}</p>` : ''}
                         </div>
 
                         <div class="product-controls">
@@ -1939,13 +1939,8 @@ if ([8, 12, 16, 24].includes(slices) && prices[slices]) {
     const pickup = document.getElementById('atvetel_napja');
 
     function validatePickupDate() {
-        if (!pickup.value) return;
-
-        // hétfő / kedd is engedett – itt csak az idősávokat frissítjük
         pickup.classList.remove('is-invalid');
-
-
-        if (typeof updatePickupSlots === 'function') updatePickupSlots();
+        cremesRefreshPickupConstraints();
     }
 
     if (pickup) {
@@ -2495,11 +2490,7 @@ if ([8, 12, 16, 24].includes(slices) && prices[slices]) {
         // Események bekötése
         document.addEventListener('DOMContentLoaded', () => {
             const dateEl = document.getElementById('atvetel_napja');
-            if (dateEl) {
-                dateEl.addEventListener('change', updatePickupSlots);
-                // ha már van érték (pl. visszatöltéskor), azonnal frissítünk
-                if (dateEl.value) updatePickupSlots();
-            }
+            if (dateEl?.value) updatePickupSlots();
         });
     </script>
 
