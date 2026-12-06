@@ -1,0 +1,261 @@
+/* Snow sits behind the copy and stays inside each header. */
+.winter-scene {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    border-radius: inherit;
+    pointer-events: none;
+    mask-image: linear-gradient(#000 84%, transparent);
+}
+.winter-scene::before,
+.winter-scene::after {
+    content: "";
+    position: absolute;
+    inset: -160px -32px 0;
+    background:
+        radial-gradient(circle at 12px 30px, #fff 1px, transparent 2px),
+        radial-gradient(circle at 72px 111px, #fffc 1.2px, transparent 2.3px),
+        radial-gradient(circle at 119px 62px, #fff9 .8px, transparent 1.7px);
+    background-size: 154px 160px;
+}
+.winter-scene::after {
+    background:
+        radial-gradient(circle at 47px 67px, #fff9 1.8px, transparent 3.2px),
+        radial-gradient(circle at 180px 139px, #fff8 1.4px, transparent 2.6px);
+    background-size: 217px 160px;
+}
+.winter-lights {
+    position: absolute;
+    inset: 0 0 auto;
+    height: 36px;
+    background:
+        radial-gradient(ellipse 4px 6px at 32px 17px, #fff9cf 55%, #ffc565 75%, transparent),
+        radial-gradient(ellipse 12px 14px at 32px 17px, #ffc26a85, transparent),
+        radial-gradient(ellipse 38px 13px at 32px 0, transparent 88%, #bf9b5b 93%, transparent 100%);
+    background-size: 64px 36px;
+}
+.landing-page #landing .winter-lights { top: 4rem; }
+.order-page main > header {
+    position: relative;
+    isolation: isolate;
+    padding: 2.4rem 1rem 1.6rem;
+    border: 1px solid #977b48;
+    border-radius: 1rem;
+    background: radial-gradient(ellipse at top left, #315c4d, transparent 68%), #183e35;
+}
+.order-page header .winter-scene { z-index: -1; opacity: .8; }
+.order-page main > header :is(h1, p, .req) { color: #fff7e5; }
+.order-page main > header .badge-soft { background: #f4e3bf; color: #47321e; }
+.landing-page #landing .carousel-caption .carousel-hero-title,
+.order-page main > header h1 {
+    text-shadow: 0 2px 6px #18211eb3, 0 0 24px #ffd28959;
+}
+.landing-page .collection-heading .collection-heading__ornament {
+    color: #97702f;
+    text-shadow: 0 0 8px #f4bf57aa;
+}
+.landing-page .collection-heading__ornament::before,
+.landing-page .collection-heading__ornament::after {
+    height: 8px;
+    width: 62px;
+    background: radial-gradient(circle, #bd9351 2px, transparent 2.5px) center / 100% 100%,
+                linear-gradient(90deg, transparent, #ba9557, transparent) center / 100% 1px no-repeat;
+}
+.landing-page #landing .btn-premium-primary,
+.landing-page .btn.btn-premium-primary,
+.order-page .btn.btn-cream:not(:disabled) {
+    background: linear-gradient(110deg, transparent 41%, #ffdea739 50%, transparent 59%) 100% 0 / 300% 100% no-repeat,
+                linear-gradient(115deg, #842f40, #652438) !important;
+    color: #fff8ed !important;
+    border: 1px solid #c8a265 !important;
+}
+@media (prefers-reduced-motion: no-preference) {
+    .winter-scene::before { animation: winter-fall 10s linear infinite; }
+    .winter-scene::after { animation: winter-fall 6s linear infinite; }
+    @keyframes winter-fall {
+        50% { transform: translate(10px, 80px); }
+        to { transform: translateY(160px); }
+    }
+    .landing-page .collection-heading__ornament { animation: winter-glimmer 4s ease-in-out infinite alternate; }
+    @keyframes winter-glimmer {
+        to { text-shadow: 0 0 9px #edac30, 0 0 16px #f0bf6c; }
+    }
+    :is(.landing-page .btn.btn-premium-primary, .order-page .btn.btn-cream):is(:hover, :focus-visible, :active):not(:disabled) {
+        background-position: 0% 0, center !important;
+        transition: background-position .8s ease-out;
+    }
+}
+/* Narrow edge lights stay in view as the visitor scrolls through the collection. */
+.landing-page > .champagne-sparkles {
+    position: fixed;
+    inset: 0;
+    z-index: 4;
+    pointer-events: none;
+    overflow: hidden;
+}
+.champagne-sparkles::before,
+.champagne-sparkles::after {
+    content: "";
+    position: absolute;
+    inset-block: -24px;
+    left: 0;
+    width: clamp(14px, 4vw, 64px);
+    background-image:
+        radial-gradient(ellipse 1.2px 6px at 46% 28%, #ba8d43 35%, transparent),
+        radial-gradient(ellipse 5px 1.2px at 46% 28%, #e8bc70 35%, transparent),
+        radial-gradient(circle 8px at 46% 28%, #efcb814f, transparent),
+        radial-gradient(circle 1.6px at 72% 61%, #c3944c 65%, transparent),
+        radial-gradient(circle 2px at 24% 85%, #dfb86c 45%, transparent);
+    background-size: 100% 313px;
+    opacity: .8;
+}
+.champagne-sparkles::after {
+    left: auto;
+    right: 0;
+    background-size: 100% 389px;
+    background-position-y: -184px;
+}
+.landing-page.modal-open > .champagne-sparkles { visibility: hidden; }
+@media (prefers-reduced-motion: no-preference) {
+    .champagne-sparkles::before,
+    .champagne-sparkles::after {
+        animation: champagne-drift 8s ease-in-out infinite alternate;
+    }
+    .champagne-sparkles::after { animation-delay: -5s; }
+    @keyframes champagne-drift {
+        from { opacity: .55; transform: translateY(-8px); }
+        to { opacity: .95; transform: translateY(8px); }
+    }
+}
+@media print {
+    .winter-scene, .champagne-sparkles { display: none; }
+}
+
+/* The ribbon wraps the lid, with clear space below for the card contents. */
+body .gift-parcel {
+    --silk-light: #d59396;
+    --silk-mid: #943d50;
+    --silk-dark: #591d30;
+    position: relative;
+}
+.landing-page #kinalatunk .gift-parcel,
+.landing-page #rendeles .gift-parcel,
+.landing-page #gift-card .gift-parcel,
+.order-page .guest-notice.gift-parcel {
+    padding-top: 3.75rem;
+    border: 1px solid #c8ae83;
+    border-radius: 16px;
+    box-shadow: inset 0 0 0 4px #d5bc8a20, 0 12px 30px -22px #66462780;
+}
+.landing-page #gift-card .gift-parcel {
+    max-width: 46rem;
+    margin-inline: auto;
+    padding-inline: 1rem;
+    padding-bottom: 1.5rem;
+    background: linear-gradient(120deg, #fcf8ee, #f3e8d6);
+}
+.gift-parcel:is(.cake-collection, .rendeles-cta-panel) {
+    --silk-light: #82a693;
+    --silk-mid: #366451;
+    --silk-dark: #183c31;
+}
+.gift-parcel > .parcel-ribbon {
+    position: absolute;
+    inset: 20px 0 auto;
+    height: 11px;
+    pointer-events: none;
+    z-index: 1;
+    background: linear-gradient(to bottom, var(--silk-dark), var(--silk-light) 19%, var(--silk-mid) 42%, var(--silk-mid) 76%, var(--silk-dark));
+    box-shadow: 0 2px 3px #44220e29;
+}
+
+/* Bias-cut satin tails sit behind the folded loops and wrapped knot. */
+.parcel-ribbon { --knot-offset: clamp(42px, 9%, 80px); }
+.parcel-ribbon > i {
+    position: absolute;
+    z-index: 1;
+    top: -3px;
+    right: var(--knot-offset);
+    width: 14px;
+    height: 17px;
+    border-radius: 40% 32% 38% 30%;
+    transform: rotate(-6deg);
+    background: linear-gradient(112deg, var(--silk-dark), var(--silk-mid) 22%, var(--silk-light) 47%, var(--silk-mid) 72%, var(--silk-dark));
+    box-shadow: inset 0 1px 1px #ffedc799, 0 2px 3px #37172240;
+}
+.parcel-ribbon > i::before,
+.parcel-ribbon > i::after {
+    content: "";
+    position: absolute;
+    top: -6px;
+    right: 88%;
+    width: 31px;
+    height: 23px;
+    border-radius: 65% 38% 22% 55% / 65% 24% 50% 40%;
+    transform: rotate(12deg) skewY(10deg);
+    background:
+        radial-gradient(ellipse 75% 34% at 64% 77%, var(--silk-dark) 16%, transparent 90%),
+        linear-gradient(155deg, var(--silk-mid) 3%, var(--silk-light) 28%, var(--silk-mid) 55%, var(--silk-dark) 75%, var(--silk-light) 98%);
+    box-shadow: inset 0 1px 1px #ffefd195, 0 2px 3px #44232a33;
+}
+.parcel-ribbon > i::after {
+    left: 87%;
+    right: auto;
+    top: -4px;
+    transform: scaleX(-1) rotate(9deg) skewY(8deg);
+}
+.parcel-ribbon::before,
+.parcel-ribbon::after {
+    content: "";
+    position: absolute;
+    top: 6px;
+    right: calc(var(--knot-offset) + 5px);
+    width: 16px;
+    height: 27px;
+    transform-origin: top center;
+    transform: rotate(27deg);
+    clip-path: polygon(8% 0, 94% 0, 100% 100%, 46% 77%, 0 96%);
+    background: linear-gradient(85deg, var(--silk-dark), var(--silk-light) 30%, var(--silk-mid) 60%, var(--silk-dark));
+}
+.parcel-ribbon::after {
+    right: calc(var(--knot-offset) - 5px);
+    height: 22px;
+    transform: rotate(-32deg);
+}
+
+/* Pearl-white flakes with a champagne rim stay legible on light paper. */
+.landing-page, .order-page {
+    --paper-snow:
+        radial-gradient(circle at 17px 24px, #fff 1.8px, #ad997e99 2.5px, transparent 3.6px),
+        radial-gradient(circle at 98px 83px, #fffffff0 1.2px, #af9d8259 2px, transparent 3px),
+        radial-gradient(circle at 53px 131px, #fff 2.4px, #c0ae9699 3.1px, transparent 4.5px);
+}
+.landing-page > section:is(#about, #kinalatunk, #gift-card, #events, #galeria, #visit, #testimonials, #rendeles) {
+    --paper-tint: #e8ddce;
+    background: var(--paper-snow), linear-gradient(145deg, #f3ece2, var(--paper-tint));
+    background-size: 173px 160px, 197px 160px, 241px 160px, auto;
+}
+.landing-page > section:is(#rendeles, #galeria) { --paper-tint: #ded0bd; }
+body.order-page {
+    isolation: isolate;
+    background: linear-gradient(150deg, #f2ebe1, #e6dacb) !important;
+}
+body.order-page::before {
+    content: "";
+    position: fixed;
+    inset: -160px -12px 0;
+    z-index: -1;
+    pointer-events: none;
+    background-image: var(--paper-snow);
+    background-size: 173px 160px, 197px 160px, 241px 160px;
+}
+@media (prefers-reduced-motion: no-preference) {
+    .landing-page > section:is(#about, #kinalatunk, #gift-card, #events, #galeria, #visit, #testimonials, #rendeles) {
+        animation: paper-snowfall 12s linear infinite;
+    }
+    body.order-page::before { animation: winter-fall 12s linear infinite; }
+    @keyframes paper-snowfall {
+        50% { background-position: 7px 80px, -5px 80px, 10px 160px, center; }
+        to { background-position: 0 160px, 0 160px, 0 320px, center; }
+    }
+}
