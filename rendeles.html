@@ -114,6 +114,33 @@
             margin-bottom: 1rem;
         }
 
+        .checkout-section {
+            background: #fffdf9;
+            border: 1px solid #e6d5bd;
+            border-radius: 1rem;
+            margin-bottom: 1.25rem;
+            padding: clamp(1rem, 3vw, 1.75rem);
+        }
+
+        .checkout-heading {
+            border-bottom: 1px solid #e6d5bd;
+            color: #233e34;
+            font-size: clamp(1.3rem, 2.5vw, 1.6rem);
+            margin: 0 0 1rem;
+            padding-bottom: .65rem;
+        }
+
+        .checkout-subheading {
+            color: #513b2b;
+            font-size: 1.1rem;
+            margin: 0 0 .5rem;
+        }
+
+        .checkout-product-group:not([hidden]) + .checkout-product-group {
+            border-top: 1px solid #e6d5bd;
+            padding-top: 1rem;
+        }
+
         /* Mobile-friendly padding in card */
         @media (max-width: 576px) {
             .card {
@@ -676,24 +703,13 @@
             </div>
         </div>
 
-        <section id="seasonalOrderSection" aria-labelledby="seasonalOrderTitle" hidden>
-            <div class="row justify-content-center">
-                <div class="col-12 col-xl-10">
-                    <h2 id="seasonalOrderTitle" class="h5 mb-2">Aktuális szezonális ajánlatok</h2>
-                    <p class="small text-muted mb-3">Kizárólag szezonális termékek rendelésekor nincs kétnapos előrendelési korlát és rövid határidős felár.</p>
-                    <div id="seasonalProductsGrid" class="row"></div>
-                </div>
-            </div>
-        </section>
-
         <div id="alertBox" class="alert d-none" role="alert"></div>
 
         <div class="row justify-content-center">
-            <div class="col-12 col-lg-12 col-xl-10">
-                <div class="card p-3 p-md-4 shadow-sm">
-                    <form id="orderForm" class="needs-validation" novalidate>
-                        <!-- Ügyfél adatok -->
-                        <h5 class="mt-2 mb-2">Megrendelő adatai</h5>
+            <div class="col-12 col-xl-10">
+                <form id="orderForm" class="needs-validation" novalidate>
+                    <section class="checkout-section" aria-labelledby="customerDetailsTitle">
+                        <h2 id="customerDetailsTitle" class="checkout-heading">Megrendelő adatai</h2>
                         <p class="small text-muted mb-3">A <span class="req">*</span>-gal jelölt mezők kitöltése kötelező.</p>
 
                         <div class="row">
@@ -746,69 +762,26 @@
                                 </div>
                             </div>
                         </div>
+                    </section>
 
-                        <hr class="my-4">
+                    <section class="checkout-section" aria-labelledby="orderProductsTitle">
+                        <h2 id="orderProductsTitle" class="checkout-heading">Termékek</h2>
+                        <section id="seasonalOrderSection" class="checkout-product-group" aria-labelledby="seasonalOrderTitle" hidden>
+                            <h3 id="seasonalOrderTitle" class="checkout-subheading">Aktuális szezonális ajánlatok</h3>
+                            <p class="small text-muted mb-3">Kizárólag szezonális termékek rendelésekor nincs kétnapos előrendelési korlát és rövid határidős felár.</p>
+                            <div id="seasonalProductsGrid" class="row"></div>
+                        </section>
+                        <section class="checkout-product-group" aria-labelledby="cakesTitle">
+                            <h3 id="cakesTitle" class="checkout-subheading">Torták / Sütemények</h3>
+                            <p class="small text-muted mb-3">
+                                Válassza ki a kívánt tortát, a szeletszámot és a mennyiséget, majd kattintson a
+                                <strong>Kosárba</strong> gombra.
+                            </p>
 
-                        <!-- Átvétel -->
-                        <h5 class="mt-2 mb-2">Átvételi adatok</h5>
-
-                        <div class="row">
-                            <div class="col-md-6 mb-3">
-                                <label for="atvetel_napja">Átvétel napja <span class="req">*</span></label>
-                                <div class="input-group">
-                                    <div class="input-group-prepend">
-                                        <span class="input-group-text bg-white"><i
-                                                class="fa-regular fa-calendar"></i></span>
-                                    </div>
-                                    <input type="date" class="form-control" id="atvetel_napja" required />
-                                </div>
-<small id="pickupHelpText" class="form-text muted">Minden torta frissen és gondosan készül, ezért 48 órán
-belül nem tudunk tortát átadni. Emellett hétfőre torta nem rendelhető,
-szezonális termékeink viszont továbbra is elérhetők.</small>
-                                <p id="seasonalPickupMessage" class="small mt-2" role="alert" hidden></p>
-
-
-
-
-                                <small id="urgencyWarning" class="text-warning d-none">
-                                    <strong>Figyelem!</strong> 5 napon belüli átvételi időpont esetén rövid határidős
-                                    felár kerül felszámításra.
-                                </small>
-                                <div class="invalid-feedback">Kérjük, adja meg az átvétel napját.</div>
+                            <div id="productsGrid" class="row">
+                                <!-- JS tölti fel a tortákat kártyákként -->
                             </div>
-
-                            <div class="col-md-6 mb-3">
-                                <label for="atvetel_intervallum">Átvételi idősáv <span class="req">*</span></label>
-                                <div class="input-group">
-                                    <div class="input-group-prepend">
-                                        <span class="input-group-text bg-white">
-                                            <i class="fa-regular fa-hourglass"></i>
-                                        </span>
-                                    </div>
-                                    <select id="atvetel_intervallum" class="form-control" required disabled>
-                                        <option value="" selected disabled>Válasszon idősávot…</option>
-                                    </select>
-                                </div>
-                                <div class="invalid-feedback">Kérjük, válasszon átvételi idősávot.</div>
-                                <small class="form-text muted">A rendelkezésre álló idősávok a választott nap szerint
-                                    jelennek meg.</small>
-                            </div>
-
-                        </div>
-
-                        <hr class="my-4">
-
-                        <h5 class="mt-2 mb-2">Torták / Sütemények</h5>
-                        <p class="small text-muted mb-3">
-                            Válassza ki a kívánt tortát, a szeletszámot és a mennyiséget, majd kattintson a
-                            <strong>Kosárba</strong> gombra.
-                        </p>
-
-                        <div id="productsGrid" class="row">
-                            <!-- JS tölti fel a tortákat kártyákként -->
-                        </div>
-
-
+                        </section>
 
                         <!-- KOSÁR MODAL -->
                         <div class="modal fade" id="cartModal" tabindex="-1" role="dialog"
@@ -885,15 +858,55 @@ szezonális termékeink viszont továbbra is elérhetők.</small>
                                 </div>
                             </div>
                         </div>
+                    </section>
 
+                    <section class="checkout-section" aria-labelledby="pickupDetailsTitle">
+                        <h2 id="pickupDetailsTitle" class="checkout-heading">Átvételi adatok</h2>
 
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label for="atvetel_napja">Átvétel napja <span class="req">*</span></label>
+                                <div class="input-group">
+                                    <div class="input-group-prepend">
+                                        <span class="input-group-text bg-white"><i
+                                                class="fa-regular fa-calendar"></i></span>
+                                    </div>
+                                    <input type="date" class="form-control" id="atvetel_napja" required />
+                                </div>
+                                <small id="pickupHelpText" class="form-text muted">Minden torta frissen és gondosan készül, ezért 48 órán
+                                    belül nem tudunk tortát átadni. Emellett hétfőre torta nem rendelhető,
+                                    szezonális termékeink viszont továbbra is elérhetők.</small>
+                                <p id="seasonalPickupMessage" class="small mt-2" role="alert" hidden></p>
 
+                                <small id="urgencyWarning" class="text-warning d-none">
+                                    <strong>Figyelem!</strong> 5 napon belüli átvételi időpont esetén rövid határidős
+                                    felár kerül felszámításra.
+                                </small>
+                                <div class="invalid-feedback">Kérjük, adja meg az átvétel napját.</div>
+                            </div>
 
-                        <hr class="my-4">
+                            <div class="col-md-6 mb-3">
+                                <label for="atvetel_intervallum">Átvételi idősáv <span class="req">*</span></label>
+                                <div class="input-group">
+                                    <div class="input-group-prepend">
+                                        <span class="input-group-text bg-white">
+                                            <i class="fa-regular fa-hourglass"></i>
+                                        </span>
+                                    </div>
+                                    <select id="atvetel_intervallum" class="form-control" required disabled>
+                                        <option value="" selected disabled>Válasszon idősávot…</option>
+                                    </select>
+                                </div>
+                                <div class="invalid-feedback">Kérjük, válasszon átvételi idősávot.</div>
+                                <small class="form-text muted">A rendelkezésre álló idősávok a választott nap szerint
+                                    jelennek meg.</small>
+                            </div>
 
+                        </div>
+                    </section>
 
-                        <!-- Kiegészítők -->
-                        <h5 class="mt-4 mb-3">Kiegészítők (opcionális)</h5>
+                    <section class="checkout-section" aria-labelledby="orderExtrasTitle">
+                        <h2 id="orderExtrasTitle" class="checkout-heading">Kiegészítők (opcionális)</h2>
 
                         <div class="col-md-12">
 
@@ -965,11 +978,9 @@ szezonális termékeink viszont továbbra is elérhetők.</small>
                             </div>
 
                         </div>
+                    </section>
 
-
-                        <hr class="my-4">
-
-
+                    <div class="checkout-section">
                         <!-- Megjegyzés + gombok -->
                         <div class="mb-3">
                             <label for="megjegyzes">Megjegyzés (opcionális)</label>
@@ -983,8 +994,8 @@ szezonális termékeink viszont továbbra is elérhetők.</small>
                             </button>
                             <a href="/" class="btn btn-link order-3">Vissza a főoldalra</a>
                         </div>
-                    </form>
-                </div>
+                    </div>
+                </form>
             </div>
         </div>
 

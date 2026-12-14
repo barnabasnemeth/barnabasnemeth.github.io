@@ -183,8 +183,14 @@ test(orderPage + ': seasonal cart, mixed cart and removal obey pickup and fee ru
   try {
     const doc = w.document;
     const section = doc.getElementById('seasonalOrderSection');
-    assert.ok(doc.querySelector('main > header').nextElementSibling.querySelector('.guest-notice'));
-    assert.equal(doc.querySelector('main > header').nextElementSibling.nextElementSibling, section);
+    const notice = doc.querySelector('.guest-notice');
+    const form = doc.getElementById('orderForm');
+    assert.ok(notice.compareDocumentPosition(form) & w.Node.DOCUMENT_POSITION_FOLLOWING);
+    assert.deepEqual(
+      Array.from(form.querySelectorAll(':scope > section > h2'), heading => heading.textContent),
+      ['Megrendelő adatai', 'Termékek', 'Átvételi adatok', 'Kiegészítők (opcionális)']
+    );
+    assert.equal(section.parentElement, doc.getElementById('orderProductsTitle').parentElement);
     assert.equal(section.hidden, false);
     assert.deepEqual(Array.from(section.querySelectorAll('.product-name'), name => name.textContent), ['Ünnepi bejgli', 'Ünnepi Box']);
     assert.equal(section.querySelector('img').getAttribute('src'), '/images/logo.png');
