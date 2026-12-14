@@ -141,6 +141,18 @@
             padding-top: 1rem;
         }
 
+        .cart-quantity {
+            display: inline-flex;
+            align-items: center;
+            gap: .35rem;
+        }
+
+        .cart-quantity .btn {
+            min-width: 2rem;
+            min-height: 2rem;
+            padding: 0;
+        }
+
         /* Mobile-friendly padding in card */
         @media (max-width: 576px) {
             .card {
@@ -782,82 +794,6 @@
                                 <!-- JS tölti fel a tortákat kártyákként -->
                             </div>
                         </section>
-
-                        <!-- KOSÁR MODAL -->
-                        <div class="modal fade" id="cartModal" tabindex="-1" role="dialog"
-                            aria-labelledby="cartModalTitle" aria-hidden="true">
-                            <div class="modal-dialog modal-lg modal-dialog-scrollable" role="document">
-                                <div class="modal-content">
-                                    <div class="modal-header">
-                                        <h5 id="cartModalTitle" class="modal-title">Kosár tartalma</h5>
-                                        <button type="button" class="close" data-dismiss="modal" aria-label="Bezárás">
-                                            <span aria-hidden="true">&times;</span>
-                                        </button>
-                                    </div>
-
-                                    <div class="modal-body">
-                                        <!-- ÜRES KOSÁR ÜZENET -->
-                                        <div id="emptyCartMessage" class="text-center py-4" style="display:none;">
-                                            <div style="font-size: 3rem;">🧁</div>
-                                            <p class="mt-2 mb-0 font-weight-bold">A kosár jelenleg üres</p>
-                                            <p class="text-muted small">Válasszon egy terméket, majd kattintson a
-                                                <strong>Kosárba</strong> gombra.</p>
-                                        </div>
-
-                                        <!-- IDE jön a régi #orderItemsBox teljes tartalma -->
-                                        <div id="orderItemsBox" class="mt-2 d-none">
-                                            <div class="card border-0 shadow-sm">
-                                                <div
-                                                    class="card-header bg-light d-flex justify-content-between align-items-center">
-                                                    <div>
-                                                        <span class="badge-soft d-inline-block px-3 py-1">Jelenlegi
-                                                            tételek</span>
-                                                        <small id="orderItemsMeta" class="text-muted d-block mt-1">
-                                                            0 tétel a kosárban
-                                                        </small>
-                                                    </div>
-                                                    <div class="text-right">
-                                                        <small class="text-muted d-block mb-1">Részösszeg (ismert
-                                                            árak):</small>
-                                                        <strong id="orderItemsSubtotal">0 Ft</strong>
-                                                    </div>
-                                                </div>
-
-                                                <div class="table-responsive">
-                                                    <table class="table table-sm table-striped mb-0 align-middle">
-                                                        <thead class="thead-light">
-                                                            <tr>
-                                                                <th style="min-width: 160px;">Torta / Sütemény</th>
-                                                                <th class="text-nowrap d-none d-sm-table-cell">Szeletek
-                                                                </th>
-                                                                <th class="text-nowrap">Menny.</th>
-                                                                <th
-                                                                    class="text-right text-nowrap d-none d-sm-table-cell">
-                                                                    Egységár</th>
-                                                                <th class="text-right text-nowrap">Összeg</th>
-                                                                <th class="text-right"></th>
-                                                            </tr>
-                                                        </thead>
-                                                        <tbody id="orderItemsTableBody"></tbody>
-                                                    </table>
-                                                </div>
-
-                                            </div>
-                                        </div>
-                                        <!-- /#orderItemsBox -->
-                                    </div>
-
-                                    <div class="modal-footer d-flex justify-content-between">
-                                        <button type="button" class="btn btn-outline-secondary" data-dismiss="modal">
-                                            Bezárás
-                                        </button>
-                                        <button type="button" class="btn btn-cream px-4" id="btnSummaryFromCart">
-                                            Rendelés áttekintése
-                                        </button>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
                     </section>
 
                     <section class="checkout-section" aria-labelledby="pickupDetailsTitle">
@@ -1180,6 +1116,7 @@
 
         // A modalban a "Rendelés leadása" gombra futtatjuk
         async function finalizeOrderFromModal() {
+            if (orderSubmitting) return;
             const form = document.getElementById('orderForm');
 
             // NE küldjön semmit, ha nincs egyetlen tétel sem a kosárban
@@ -1214,45 +1151,45 @@
             // Gomb állapot
             const btn = document.getElementById('btnPlaceOrder');
             const oldLabel = btn.innerHTML;
+            const errorMessage = document.getElementById('summarySubmissionError');
+            errorMessage.hidden = true;
+            const submittedCart = JSON.stringify(window.CremesCartStorage.read());
+            orderSubmitting = true;
             btn.disabled = true;
             btn.innerHTML = 'Küldés…';
 
             try {
-                // 1) Mentsük az adatbázisba
                 await sendOrderToSheet(payload);
-
-                // 2) (opcionális) EmailJS értesítés neked / adminnak
-                try {
-                    const emailParams = buildEmailTemplateParams(payload);
-                    await emailjs.send('service_063rd6q', 'template_rendeles', emailParams);
-                } catch (e) {
-                    console.warn('EmailJS nem sikerült (nem kritikus):', e);
-                }
-
-                // 3) UI visszajelzés: összesítő modal bezár, köszönő modal fel
-                $('#summaryModal').modal('hide');
-                openThankyouModal(payload);
-                // Ha mégis szeretnél alertet is, maradhat:
-                // showAlert('success', 'Köszönjük! Rendelése beérkezett.');
-
-                // 4) Form reset (mehet ilyenkor is, a modal már a payloadból dolgozik)
-                form.reset();
-                form.classList.remove('was-validated');
-                setMinDates();
-
-                // 5) KOSÁR TÖRLÉSE
-                orderItems = [];
-                nextItemId = 1;          // opcionális, hogy az ID-k is elölről induljanak
-                renderOrderItemsTable(); // kiüríti a táblázatot és elrejti a kosár dobozt
-
             } catch (err) {
-                console.error(err);
-                showAlert('danger', 'Sajnáljuk, hiba történt a mentésnél. Kérjük, próbálja újra.');
+                errorMessage.textContent = err.message || 'A rendelés mentése sikertelen. Kérjük, próbálja újra.';
+                errorMessage.hidden = false;
+                return;
             } finally {
+                orderSubmitting = false;
                 btn.disabled = false;
                 btn.innerHTML = oldLabel;
             }
 
+            form.reset();
+            form.classList.remove('was-validated');
+            if (JSON.stringify(window.CremesCartStorage.read()) === submittedCart) {
+                orderItems = [];
+                saveOrderCart();
+                renderOrderItemsTable();
+            } else {
+                restoreOrderCart(window.CREMES_ORDER.products);
+            }
+            document.getElementById('afas_szamla').dispatchEvent(new Event('change'));
+            document.getElementById('szamgyerta').dispatchEvent(new Event('change'));
+            setMinDates();
+            afterClosingModal('#summaryModal', () => openThankyouModal(payload));
+
+            try {
+                const emailParams = buildEmailTemplateParams(payload);
+                await emailjs.send('service_063rd6q', 'template_rendeles', emailParams);
+            } catch (e) {
+                console.warn('EmailJS nem sikerült (nem kritikus):', e);
+            }
         }
 
         // Modal gomb összekötése
@@ -1274,6 +1211,61 @@
         let orderItems = [];
         window.cremesCartItems = () => orderItems;
         let nextItemId = 1;
+        let orderSubmitting = false;
+        let cartReady = false;
+        let cartRestoring = false;
+        const cartExtraIds = ['szamgyerta', 'tuzijatek', 'tortadoboz'];
+
+        function saveOrderCart() {
+            if (!cartReady || cartRestoring) return;
+            const extras = Object.fromEntries(cartExtraIds.map(id => [id, document.getElementById(id).checked]));
+            extras.candleNumber = extras.szamgyerta ? document.getElementById('szamgyertya_szam').value.replace(/\D/g, '') : '';
+            const items = orderItems.map(({ productId, tortaNev, szeletek, qty }) => ({ productId, tortaNev, szeletek, qty }));
+            window.CremesCartStorage.write(items.length || cartExtraIds.some(id => extras[id]) ? { items, extras } : null);
+        }
+
+        function restoreOrderCart(products) {
+            const saved = window.CremesCartStorage.read();
+            const rows = Array.isArray(saved?.items) ? saved.items : [];
+            const seen = new Set();
+            nextItemId = 1;
+            orderItems = [];
+            for (const row of rows) {
+                if (!row || typeof row.productId !== 'string' || !Number.isInteger(row.qty) ||
+                    row.qty < 1 || row.qty > 50 || ![0, 8, 12, 16, 24].includes(row.szeletek)) continue;
+                const key = row.productId + '/' + row.szeletek;
+                if (seen.has(key)) continue;
+                seen.add(key);
+                const product = products?.find(candidate => candidate.id === row.productId);
+                const name = product?.name || (typeof row.tortaNev === 'string' && row.tortaNev) || 'Korábbi termék';
+                const prices = product?.prices || {};
+                const hasSizes = Object.keys(prices).length > 0;
+                const unavailable = !!products && (!product || (hasSizes && !Object.hasOwn(prices, row.szeletek)) || (!hasSizes && row.szeletek !== 0));
+                const price = unavailable ? null : (hasSizes ? prices[row.szeletek] : product?.unitPrice ?? null);
+                orderItems.push({
+                    id: nextItemId++, productId: row.productId, tortaKey: name, tortaNev: name,
+                    szeletek: row.szeletek, qty: row.qty, unavailable,
+                    unitPrice: price, totalPrice: price == null ? null : price * row.qty, priceKnown: price != null,
+                    priceNote: unavailable ? 'Már nem rendelhető' : ''
+                });
+            }
+            const candleNumber = saved?.extras?.candleNumber;
+            cartRestoring = true;
+            for (const id of cartExtraIds) {
+                const field = document.getElementById(id);
+                const checked = saved?.extras?.[id] === true;
+                if (field.checked !== checked) {
+                    field.checked = checked;
+                    field.dispatchEvent(new Event('change'));
+                }
+            }
+            const candle = document.getElementById('szamgyertya_szam');
+            candle.value = typeof candleNumber === 'string' ? candleNumber.replace(/\D/g, '') : '';
+            candle.dispatchEvent(new Event('input'));
+            cartRestoring = false;
+            cartReady = true;
+            renderOrderItemsTable();
+        }
 
 
 
@@ -1332,6 +1324,7 @@ function updateFloatingCart() {
 
     // badge-ben az összesített darabszám
     badge.textContent = totalQty;
+    cart.setAttribute('aria-label', totalQty ? 'Kosár megnyitása, ' + totalQty + ' db' : 'Kosár megnyitása, üres');
 }
 
 
@@ -1508,15 +1501,19 @@ function updateFloatingCart() {
                     targetGrid.appendChild(col);
                     if (seasonal) document.getElementById('seasonalOrderSection').hidden = false;
                 });
+                restoreOrderCart(catalog.products);
                 window.setInterval(() => cremesRefreshPickupConstraints(), 1000);
             } catch (e) {
                 console.error('Torták betöltési hiba:', e);
+                restoreOrderCart(null);
+                const problem = document.getElementById('cartPickupProblem');
+                problem.textContent = 'A termékadatok betöltése nem sikerült. Kérjük, frissítse az oldalt a rendelés folytatásához.';
+                problem.hidden = false;
                 if (grid) {
                     grid.innerHTML = `
                 <div class="col-12">
                     <div class="alert alert-warning">
-                        Sajnos nem sikerült betölteni a torta listát. Kérjük, frissítse az oldalt,
-                        vagy adja meg a rendelést a megjegyzés mezőben.
+                        A termékadatok betöltése nem sikerült. Kérjük, frissítse az oldalt.
                     </div>
                 </div>`;
                 }
@@ -1653,13 +1650,17 @@ if ([8, 12, 16, 24].includes(slices) && prices[slices]) {
             'Ez a tétel nem szeletekben rendelhető, az ár egy darabra értendő.';
 
         function addItemToOrder(tortaKey, tortaNev, szeletek, qty, productId) {
+            if (orderSubmitting) return;
             const product = window.CREMES_ORDER?.products.find(p => p.id === productId);
             if (product?.product_kind === 'seasonal' && !CremesSeasonal.isOrderable(product)) {
                 showAlert('warning', 'Ennek a terméknek a rendelése lezárult.');
                 return;
             }
-            if (qty > 50) { showAlert('warning', 'Egy tételből legfeljebb 50 darab rendelhető.'); return; }
             const cat = TortaCatalog[tortaKey];
+            const id = productId || cat?.productId || null;
+            const existing = orderItems.find(item => (id ? item.productId === id : item.tortaKey === tortaKey) && item.szeletek === szeletek);
+            const newQty = qty + (existing?.qty || 0);
+            if (newQty > 50) { showAlert('warning', 'Egy tételből legfeljebb 50 darab rendelhető.'); return; }
             let priceInfo;
 
             if (!cat) {
@@ -1669,21 +1670,23 @@ if ([8, 12, 16, 24].includes(slices) && prices[slices]) {
             }
 
             const unitPrice = priceInfo.known ? priceInfo.price : null;
-            const totalPrice = priceInfo.known ? unitPrice * qty : null;
+            const totalPrice = priceInfo.known ? unitPrice * newQty : null;
 
-            orderItems.push({
-                id: nextItemId++,
-                productId: productId || (TortaCatalog[tortaKey] && TortaCatalog[tortaKey].productId) || null,
+            const line = {
+                productId: id,
                 tortaKey,
                 tortaNev,
                 szeletek,
-                qty,
+                qty: newQty,
                 unitPrice,
                 totalPrice,
                 priceKnown: priceInfo.known,
                 priceNote: priceInfo.note
-            });
+            };
+            if (existing) Object.assign(existing, line);
+            else orderItems.push({ id: nextItemId++, ...line });
 
+            saveOrderCart();
             renderOrderItemsTable();
 
             // 🔔 kis értesítés a usernek
@@ -1692,7 +1695,6 @@ if ([8, 12, 16, 24].includes(slices) && prices[slices]) {
                 'success',
                 `Kosárba helyezve: ${qty} db ${tortaNev}${sliceText}.`
             );
-            updateFloatingCart();
         }
 
 
@@ -1709,6 +1711,7 @@ if ([8, 12, 16, 24].includes(slices) && prices[slices]) {
                 const total = db * unit;
 
                 extras.push({
+                    id: 'szamgyerta',
                     label: 'Számgyertya',
                     qtyLabel: db ? db + ' db' : '—',
                     unitPrice: unit || null,
@@ -1722,6 +1725,7 @@ if ([8, 12, 16, 24].includes(slices) && prices[slices]) {
             if (tuziChk && tuziChk.checked) {
                 const unit = tuzijatekAr || 0;
                 extras.push({
+                    id: 'tuzijatek',
                     label: 'Tűzijáték',
                     qtyLabel: '1 db',
                     unitPrice: unit || null,
@@ -1735,6 +1739,7 @@ if ([8, 12, 16, 24].includes(slices) && prices[slices]) {
             if (dobozChk && dobozChk.checked) {
                 const unit = tortadobozAr || 0;
                 extras.push({
+                    id: 'tortadoboz',
                     label: 'Tortadoboz',
                     qtyLabel: '1 db',
                     unitPrice: unit || null,
@@ -1749,6 +1754,8 @@ if ([8, 12, 16, 24].includes(slices) && prices[slices]) {
 
         function renderOrderItemsTable() {
     if (typeof cremesRefreshPickupConstraints === 'function') cremesRefreshPickupConstraints();
+    updateFloatingCart();
+    document.getElementById('btnSummaryFromCart').disabled = !orderItems.length || !window.CREMES_ORDER;
     const box = document.getElementById('orderItemsBox');
     const emptyMsg = document.getElementById('emptyCartMessage');
     const tbody = document.getElementById('orderItemsTableBody');
@@ -1786,11 +1793,23 @@ if ([8, 12, 16, 24].includes(slices) && prices[slices]) {
 
         const tr = document.createElement('tr');
         tr.innerHTML = `
-            <td>${escapeHtml(item.tortaNev)}</td>
+            <td>
+                <span>${escapeHtml(item.tortaNev)}</span>
+                ${item.szeletek ? '<small class="d-sm-none">' + item.szeletek + ' szelet</small>' : ''}
+                ${item.unavailable ? '<small class="text-danger d-block">Már nem rendelhető</small>' : ''}
+            </td>
             <td class="text-nowrap d-none d-sm-table-cell">
                 ${item.szeletek ? item.szeletek + ' szelet' : '—'}
             </td>
-            <td class="text-nowrap">${item.qty} db</td>
+            <td class="text-nowrap">
+                <div class="cart-quantity">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-quantity-id="${item.id}" data-change="-1"
+                        aria-label="Mennyiség csökkentése, ${escapeHtml(item.tortaNev)}" ${item.qty <= 1 ? 'disabled' : ''}>−</button>
+                    <span>${item.qty} db</span>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-quantity-id="${item.id}" data-change="1"
+                        aria-label="Mennyiség növelése, ${escapeHtml(item.tortaNev)}" ${item.qty >= 50 || item.unavailable ? 'disabled' : ''}>+</button>
+                </div>
+            </td>
             <td class="text-right d-none d-sm-table-cell">
                 ${item.unitPrice != null ? fmtFt(item.unitPrice) : '—'}
             </td>
@@ -1800,22 +1819,12 @@ if ([8, 12, 16, 24].includes(slices) && prices[slices]) {
             <td class="text-right">
                 <button type="button"
                         class="btn btn-sm btn-link text-danger p-0"
-                        data-remove-id="${item.id}">
-                    <i class="fa-regular fa-trash-alt"></i>
+                        data-remove-id="${item.id}" aria-label="Törlés, ${escapeHtml(item.tortaNev)}">
+                    Törlés
                 </button>
             </td>
         `;
         tbody.appendChild(tr);
-    });
-
-    // Törlés gombok a tortákhoz
-    tbody.querySelectorAll('button[data-remove-id]').forEach(btn => {
-        btn.addEventListener('click', () => {
-            const id = parseInt(btn.getAttribute('data-remove-id'), 10);
-            orderItems = orderItems.filter(it => it.id !== id);
-            renderOrderItemsTable();
-            updateFloatingCart();
-        });
     });
 
     // --- KIEGÉSZÍTŐK, mint extra sorok a táblázat végén ---
@@ -1837,6 +1846,7 @@ if ([8, 12, 16, 24].includes(slices) && prices[slices]) {
             </td>
             <td class="text-right small text-muted">
                 ${extra.note || ''}
+                <button type="button" class="btn btn-sm btn-link p-0" data-remove-extra="${extra.id}" aria-label="Törlés, ${extra.label}">Törlés</button>
             </td>
         `;
         tbody.appendChild(tr);
@@ -1865,57 +1875,56 @@ if ([8, 12, 16, 24].includes(slices) && prices[slices]) {
     subtotalEl.textContent = fmtFt(knownSubtotal);
 }
 
-
-
-
-        document.addEventListener('DOMContentLoaded', () => {
-            renderOrderItemsTable();   // <<< Üres kosárnál máris mutatja az üzenetet
-            updateFloatingCart();      // <<< Lebegő ikon 0-val indul
-    ['szamgyerta', 'tuzijatek', 'tortadoboz'].forEach(id => {
-        const el = document.getElementById(id);
-        if (el) {
-            el.addEventListener('change', () => {
-                renderOrderItemsTable();  // ha a táblázatban is mutatod az extrákat
-                updateFloatingCart();
-            });
+        function updateCartLine(event) {
+            const button = event.target.closest('button');
+            if (!button || orderSubmitting) return;
+            if (button.dataset.removeExtra) {
+                const field = document.getElementById(button.dataset.removeExtra);
+                field.checked = false;
+                field.dispatchEvent(new Event('change'));
+                document.querySelector('#cartModal [data-dismiss="modal"]').focus();
+                return;
+            }
+            const item = orderItems.find(line => line.id === Number(button.dataset.quantityId || button.dataset.removeId));
+            if (!item) return;
+            if (button.dataset.removeId) {
+                orderItems = orderItems.filter(line => line !== item);
+            } else {
+                const next = item.qty + Number(button.dataset.change);
+                if (!Number.isInteger(next) || next < 1 || next > 50 || (item.unavailable && next > item.qty)) return;
+                item.qty = next;
+                item.totalPrice = item.unitPrice == null ? null : item.unitPrice * item.qty;
+            }
+            saveOrderCart();
+            renderOrderItemsTable();
+            const selector = '[data-quantity-id="' + item.id + '"][data-change="' + button.dataset.change + '"]:not(:disabled)';
+            (document.querySelector(selector) || document.querySelector('[data-remove-id="' + item.id + '"]') ||
+                document.querySelector('#cartModal [data-dismiss="modal"]')).focus();
         }
-    });
-
-    const gyInp = document.getElementById('szamgyertya_szam');
-    if (gyInp) {
-        gyInp.addEventListener('input', () => {
-            renderOrderItemsTable();      // ha ott is szeretnéd frissíteni
-            updateFloatingCart();
-        });
-    }
-});
 
 
 
-
-        // ---- eseménykezelők ----
         document.addEventListener('DOMContentLoaded', () => {
-
+            const updateExtras = () => {
+                saveOrderCart();
+                renderOrderItemsTable();
+            };
+            for (const id of cartExtraIds) document.getElementById(id).addEventListener('change', updateExtras);
+            document.getElementById('szamgyertya_szam').addEventListener('input', updateExtras);
+            document.getElementById('orderItemsTableBody').addEventListener('click', updateCartLine);
+            document.getElementById('floatingCart').addEventListener('click', () => {
+                if (orderSubmitting) return;
+                renderOrderItemsTable();
+                $('#cartModal').modal('show');
+            });
+            window.addEventListener('storage', event => {
+                if (!orderSubmitting && event.key === window.CremesCartStorage.key && window.CREMES_ORDER) {
+                    restoreOrderCart(window.CREMES_ORDER.products);
+                }
+            });
             loadProductsGridFromSheet();
             renderOrderItemsTable();
-            updateFloatingCart();
-
-            // ←← EDDIG EZEK MÁR NÁLAD IS MEGVANNak
-
-            // 🔥 IDE jön a lebegő kosár gomb event
-            const floatingCartBtn = document.getElementById('floatingCart');
-            if (floatingCartBtn) {
-                floatingCartBtn.addEventListener('click', () => {
-                    renderOrderItemsTable(); // frissíti az üres / tele állapotot
-                    $('#cartModal').modal('show'); // megnyitja a kosár modalt
-                });
-            }
-
         });
-
-
-
-
 
         // ---- "Egyéb…" mező megjelenítés ----
         function setupEgyebTortaToggle() {
@@ -2511,7 +2520,84 @@ if ([8, 12, 16, 24].includes(slices) && prices[slices]) {
 
 
 
-    <div class="modal fade" id="summaryModal" tabindex="-1" role="dialog" aria-labelledby="summaryTitle"
+    <!-- KOSÁR MODAL -->
+    <div class="modal" id="cartModal" tabindex="-1" role="dialog"
+        aria-labelledby="cartModalTitle" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable" role="document">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 id="cartModalTitle" class="modal-title">Kosár tartalma</h5>
+                    <button type="button" class="close" data-dismiss="modal" aria-label="Bezárás">
+                        <span aria-hidden="true">&times;</span>
+                    </button>
+                </div>
+
+                <div class="modal-body">
+                    <!-- ÜRES KOSÁR ÜZENET -->
+                    <div id="emptyCartMessage" class="text-center py-4" style="display:none;">
+                        <div style="font-size: 3rem;">🧁</div>
+                        <p class="mt-2 mb-0 font-weight-bold">A kosár jelenleg üres</p>
+                        <p class="text-muted small">Válasszon egy terméket, majd kattintson a
+                            <strong>Kosárba</strong> gombra.</p>
+                    </div>
+
+                    <!-- IDE jön a régi #orderItemsBox teljes tartalma -->
+                    <div id="orderItemsBox" class="mt-2 d-none">
+                        <div class="card border-0 shadow-sm">
+                            <div
+                                class="card-header bg-light d-flex justify-content-between align-items-center">
+                                <div>
+                                    <span class="badge-soft d-inline-block px-3 py-1">Jelenlegi
+                                        tételek</span>
+                                    <small id="orderItemsMeta" class="text-muted d-block mt-1">
+                                        0 tétel a kosárban
+                                    </small>
+                                </div>
+                                <div class="text-right">
+                                    <small class="text-muted d-block mb-1">Részösszeg (ismert
+                                        árak):</small>
+                                    <strong id="orderItemsSubtotal" aria-live="polite">0 Ft</strong>
+                                </div>
+                            </div>
+
+                            <div class="table-responsive">
+                                <table class="table table-sm table-striped mb-0 align-middle">
+                                    <thead class="thead-light">
+                                        <tr>
+                                            <th style="min-width: 160px;">Torta / Sütemény</th>
+                                            <th class="text-nowrap d-none d-sm-table-cell">Szeletek
+                                            </th>
+                                            <th class="text-nowrap">Menny.</th>
+                                            <th
+                                                class="text-right text-nowrap d-none d-sm-table-cell">
+                                                Egységár</th>
+                                            <th class="text-right text-nowrap">Összeg</th>
+                                            <th class="text-right"></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="orderItemsTableBody"></tbody>
+                                </table>
+                            </div>
+
+                        </div>
+                    </div>
+                    <!-- /#orderItemsBox -->
+                    <p id="cartPickupProblem" class="alert alert-warning mt-3 mb-0" role="status" hidden></p>
+                </div>
+
+                <div class="modal-footer d-flex justify-content-between">
+                    <button type="button" class="btn btn-outline-secondary" data-dismiss="modal">
+                        Bezárás
+                    </button>
+                        <button type="button" class="btn btn-cream px-4" id="btnSummaryFromCart" disabled>
+                        Rendelés áttekintése
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal" id="summaryModal" tabindex="-1" role="dialog" aria-labelledby="summaryTitle"
         aria-hidden="true">
         <div class="modal-dialog modal-lg modal-dialog-scrollable" role="document">
             <div class="modal-content">
@@ -2522,6 +2608,7 @@ if ([8, 12, 16, 24].includes(slices) && prices[slices]) {
                     </button>
                 </div>
                 <div class="modal-body">
+                    <p id="summarySubmissionError" class="alert alert-danger" role="alert" hidden></p>
 
                     <!-- Ügyfél adatok kártya -->
                     <div class="summary-section mb-3">
@@ -2701,12 +2788,18 @@ function hasCakeItemInCart() {
 
         // összeg gyűjtése és modal kirajzolása
         function openSummaryModal() {
+            if (orderSubmitting) return;
+            if (!window.CREMES_ORDER) {
+                showAlert('warning', 'A termékadatok betöltése után folytatható a rendelés.');
+                return;
+            }
             if (!orderItems.length) {
                 showAlert('warning', 'Először adjon hozzá legalább egy tortát a rendeléshez.');
                 return;
             }
 
             if (!cremesValidateOrderForm()) return;
+            document.getElementById('summarySubmissionError').hidden = true;
 
             const payload = collectPayload();
             const linesTbody = document.getElementById('summaryLines');
@@ -3006,31 +3099,20 @@ $('#summaryModal').modal('show');
 
 
 
+        function afterClosingModal(selector, next) {
+            if (!document.querySelector(selector).classList.contains('show')) {
+                next();
+                return;
+            }
+            $(selector).one('hidden.bs.modal', next).modal('hide');
+        }
+
         document.addEventListener('DOMContentLoaded', () => {
-            const cart = document.getElementById('floatingCart');
-            if (cart) {
-                cart.addEventListener('click', () => {
-                    $('#cartModal').modal('show');
-                });
-            }
-
-            // már létező gombod az oldal alján
-            const btnSummary = document.getElementById('btnSummary');
-            if (btnSummary) {
-                btnSummary.addEventListener('click', openSummaryModal);
-            }
-
-            // ÚJ gomb a kosár modal láblécében
-            const btnSummaryFromCart = document.getElementById('btnSummaryFromCart');
-            if (btnSummaryFromCart) {
-                btnSummaryFromCart.addEventListener('click', () => {
-                    $('#cartModal').modal('hide');   // kosár-modal bezár
-                    openSummaryModal();              // és nyitjuk a rendelés-összesítőt
-                });
-            }
+            document.getElementById('btnSummary').addEventListener('click', openSummaryModal);
+            document.getElementById('btnSummaryFromCart').addEventListener('click', () => {
+                afterClosingModal('#cartModal', openSummaryModal);
+            });
         });
-
-
 
     </script>
 

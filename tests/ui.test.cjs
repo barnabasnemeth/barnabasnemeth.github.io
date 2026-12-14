@@ -10,12 +10,13 @@ const cake = { ...active, id: 'dddddddd-dddd-dddd-dddd-dddddddddddd', name: 'Tor
 const christmas = { ...active, pickup_from: '2026-12-23', pickup_until: '2026-12-23', pickup_time_from: '10:00:00', pickup_time_until: '12:00:00' };
 const settle = () => new Promise(resolve => setTimeout(resolve, 25));
 
-async function page(file, rows, scripts, now = '2026-10-19T08:00:00Z', legacySchema = false, blackouts = []) {
+async function page(file, rows, scripts, now = '2026-10-19T08:00:00Z', legacySchema = false, blackouts = [], storage = {}) {
   const errors = [];
   const vc = new VirtualConsole();
   vc.on('jsdomError', e => errors.push(e));
   const dom = new JSDOM(fs.readFileSync(file, 'utf8'), { url: 'https://example.com/', runScripts: 'outside-only', virtualConsole: vc });
   const w = dom.window;
+  for (const [key, value] of Object.entries(storage)) w.localStorage.setItem(key, value);
   const RealDate = w.Date;
   w.Date = class extends RealDate {
     constructor(...args) { super(...(args.length ? args : [now])); }
@@ -25,7 +26,17 @@ async function page(file, rows, scripts, now = '2026-10-19T08:00:00Z', legacySch
   w.matchMedia = () => ({ matches: false, addEventListener() {} });
   w.HTMLElement.prototype.scrollIntoView = function () {};
   w.emailjs = { init() {} };
-  w.$ = w.jQuery = selector => ({ modal(action) { w.document.querySelector(selector)?.classList.toggle('show', action === 'show'); }, on() {}, each() {}, find() { return this; }, val() { return ''; } });
+  w.$ = w.jQuery = selector => ({
+    modal(action) {
+      const el = w.document.querySelector(selector);
+      if (!el) return;
+      const wasOpen = el.classList.contains('show');
+      el.classList.toggle('show', action === 'show');
+      if (wasOpen && action === 'hide') el.dispatchEvent(new w.Event('hidden.bs.modal'));
+    },
+    one(type, listener) { w.document.querySelector(selector)?.addEventListener(type, listener, { once: true }); return this; },
+    on() {}, each() {}, find() { return this; }, val() { return ''; }
+  });
   const settings = { id: 1, min_lead_days: 2, rush_within_days: 5, rush_surcharge_huf: 3000, charge_rush_surcharge: true, block_cakes_on_monday: true };
   w.cremesSupabase = () => ({
     auth: { getSession: async () => ({ data: { session: { user: { email: 'admin@example.com' } } } }) },
@@ -42,6 +53,9 @@ async function page(file, rows, scripts, now = '2026-10-19T08:00:00Z', legacySch
         delete() { op = 'delete'; return q; },
         single() { return Promise.resolve({ data: list[0], error: null }); },
         then(resolve, reject) {
+          if (legacySchema === 'offline' && table === 'products') {
+            return Promise.resolve({ error: { message: 'A katalógus átmenetileg nem elérhető.' } }).then(resolve, reject);
+          }
           if (legacySchema && table === 'products') {
             if (selection.includes('pickup_time_from')) {
               return Promise.resolve({ error: { code: '42703', message: 'column products.pickup_time_from does not exist' } }).then(resolve, reject);
@@ -118,7 +132,10 @@ test('admin can save a seasonal product without custom hours before the migratio
 });
 for (const orderPage of ['rendeles.html', 'rendeles/index.html']) {
 test(orderPage + ': a pickup blackout blocks both dates and still allows ordering for a later day', async () => {
-  const blackouts = [{ starts_on: '2026-12-24', ends_on: '2027-01-04', message: '<Ünnepi szünet>', blocks_cakes_only: false }];
+  const blackouts = [
+    { starts_on: '2026-12-24', ends_on: '2027-01-04', message: '<Ünnepi szünet>', blocks_cakes_only: false },
+    { starts_on: '2027-01-06', ends_on: '2027-01-06', message: '', blocks_cakes_only: false }
+  ];
   const { dom, w, errors } = await page(orderPage, [active, cake], ['js/seasonal.js', 'js/order-page.js', 'inline'], '2026-12-27T08:00:00Z', false, blackouts);
   try {
     const doc = w.document;
@@ -129,8 +146,9 @@ test(orderPage + ': a pickup blackout blocks both dates and still allows orderin
     assert.deepEqual(Array.from(w.cremesSlotsForDate('2026-12-24')), []);
     date.value = '2027-01-04';
     date.dispatchEvent(new w.Event('change'));
-    assert.equal(date.validationMessage, '<Ünnepi szünet>');
-    assert.equal(notice.textContent, '<Ünnepi szünet>');
+    const holidayNotice = 'Átvételi szünet 2026. december 24. – 2027. január 4. <Ünnepi szünet>';
+    assert.equal(date.validationMessage, holidayNotice);
+    assert.equal(notice.textContent, holidayNotice);
     assert.equal(notice.children.length, 0);
     assert.equal(slot.disabled, true);
     await assert.rejects(w.cremesSubmitOrder({ pickup_date: date.value }), /Ünnepi szünet/);
@@ -139,6 +157,10 @@ test(orderPage + ': a pickup blackout blocks both dates and still allows orderin
     assert.equal(date.validationMessage, '');
     assert.equal(slot.disabled, false);
     assert.ok(Array.from(slot.options).some(option => option.value === '12–14'));
+    date.value = '2027-01-06';
+    date.dispatchEvent(new w.Event('change'));
+    assert.equal(notice.textContent, 'Átvételi szünet 2027. január 6. Kérjük, válasszon másik napot.');
+    assert.equal(slot.disabled, true);
     assert.deepEqual(errors, []);
   } finally { dom.window.close(); }
 });
@@ -310,6 +332,90 @@ for (const file of ['rendeles.html', 'rendeles/index.html']) {
     w.cremesRefreshPickupConstraints();
     w.document.getElementById('atvetel_intervallum').value = '12–14';
   }
+
+  test(file + ': cart merges matching variants, edits quantities and restores current prices on reload', async () => {
+    const variants = { ...cake, product_prices: [...cake.product_prices, { slices: 12, price_huf: 19000 }] };
+    const first = await page(file, [variants], scripts);
+    const doc = first.w.document;
+    let storage;
+    try {
+      const add = doc.querySelector('#productsGrid .add-to-cart-btn');
+      add.click();
+      add.click();
+      const size = doc.querySelector('#productsGrid .size-select');
+      size.value = '12';
+      add.click();
+      assert.deepEqual(Array.from(first.w.cremesCartItems(), item => [item.szeletek, item.qty]), [[8, 2], [12, 1]]);
+      doc.getElementById('floatingCart').click();
+      assert.equal(doc.getElementById('cartModal').classList.contains('show'), true);
+      doc.querySelector('[data-change="1"]').click();
+      doc.querySelectorAll('[data-change="-1"]')[0].click();
+      assert.equal(doc.querySelector('.floating-cart__badge').textContent, '3');
+      assert.match(doc.getElementById('orderItemsSubtotal').textContent, /47\s000/);
+      const extra = doc.getElementById('tuzijatek');
+      extra.click();
+      doc.getElementById('nev').value = 'Teszt Elek';
+      storage = { [first.w.CremesCartStorage.key]: first.w.localStorage.getItem(first.w.CremesCartStorage.key) };
+      assert.doesNotMatch(Object.values(storage)[0], /Teszt Elek/);
+    } finally { first.dom.window.close(); }
+
+    const offline = await page(file, [], scripts, undefined, 'offline', [], storage);
+    try {
+      const doc = offline.w.document;
+      assert.equal(offline.w.cremesCartItems().length, 2);
+      assert.match(doc.getElementById('orderItemsTableBody').textContent, /Torta/);
+      assert.match(doc.getElementById('cartPickupProblem').textContent, /termékadatok betöltése nem sikerült/);
+      assert.equal(doc.getElementById('btnSummaryFromCart').disabled, true);
+      assert.equal(offline.w.localStorage.getItem(offline.w.CremesCartStorage.key), Object.values(storage)[0]);
+    } finally { offline.dom.window.close(); }
+
+    variants.product_prices = [{ slices: 8, price_huf: 15000 }];
+    const reloaded = await page(file, [variants], scripts, undefined, false, [], storage);
+    try {
+      const doc = reloaded.w.document;
+      const [available, unavailable] = reloaded.w.cremesCartItems();
+      assert.equal(available.totalPrice, 30000);
+      assert.equal(unavailable.unavailable, true);
+      assert.match(doc.getElementById('orderItemsTableBody').textContent, /Már nem rendelhető/);
+      assert.match(doc.getElementById('cartPickupProblem').textContent, /távolítsa el/);
+      assert.equal(doc.getElementById('tuzijatek').checked, true);
+      doc.querySelector('[data-remove-extra]').click();
+      assert.equal(doc.getElementById('tuzijatek').checked, false);
+      doc.querySelectorAll('[data-remove-id]')[1].click();
+      doc.querySelector('[data-remove-id]').click();
+      assert.equal(doc.getElementById('btnSummaryFromCart').disabled, true);
+      assert.equal(reloaded.w.localStorage.getItem(reloaded.w.CremesCartStorage.key), null);
+      assert.deepEqual(reloaded.errors, []);
+    } finally { reloaded.dom.window.close(); }
+  });
+
+  test(file + ': checkout transitions wait for the cart and clear persisted items only after acceptance', async () => {
+    const { dom, w, errors } = await page(file, [cake], scripts);
+    try {
+      const doc = w.document;
+      doc.querySelector('#productsGrid .add-to-cart-btn').click();
+      fillOrder(w);
+      doc.getElementById('floatingCart').click();
+      doc.getElementById('btnSummaryFromCart').click();
+      assert.equal(doc.getElementById('cartModal').classList.contains('show'), false);
+      assert.equal(doc.getElementById('summaryModal').classList.contains('show'), true);
+      w.cremesSubmitOrder = async () => { throw new Error('A mentés nem sikerült.'); };
+      await w.finalizeOrderFromModal();
+      assert.equal(doc.getElementById('summarySubmissionError').textContent, 'A mentés nem sikerült.');
+      assert.equal(w.cremesCartItems().length, 1);
+      assert.ok(w.localStorage.getItem(w.CremesCartStorage.key));
+      let accepted = 0;
+      w.cremesSubmitOrder = async () => { accepted++; await settle(); return { ok: true, order_number: 42 }; };
+      w.emailjs.send = async () => {};
+      await Promise.all([w.finalizeOrderFromModal(), w.finalizeOrderFromModal()]);
+      assert.equal(accepted, 1);
+      assert.equal(doc.getElementById('summaryModal').classList.contains('show'), false);
+      assert.equal(doc.getElementById('thankyouModal').classList.contains('show'), true);
+      assert.equal(doc.querySelector('.floating-cart__badge').textContent, '0');
+      assert.equal(w.localStorage.getItem(w.CremesCartStorage.key), null);
+      assert.deepEqual(errors, []);
+    } finally { dom.window.close(); }
+  });
 
   test(file + ': elapsed and under-48-hour slots are unavailable, including mixed carts', async () => {
     const { dom, w } = await page(file, [active, cake], scripts, '2026-10-19T20:00:00Z');

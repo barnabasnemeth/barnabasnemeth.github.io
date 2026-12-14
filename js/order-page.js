@@ -1,6 +1,30 @@
 // Order-page data and rules. Prices sent to the server are ignored there.
 (function () {
   let pending = null;
+  const pickupDateFormat = new Intl.DateTimeFormat('hu-HU', {
+    dateStyle: 'long',
+    timeZone: 'UTC'
+  });
+  const cartKey = 'cremes-order-cart-v1';
+
+  function readCart() {
+    try {
+      return JSON.parse(window.localStorage.getItem(cartKey));
+    } catch {
+      return null;
+    }
+  }
+
+  function writeCart(cart) {
+    try {
+      if (cart) window.localStorage.setItem(cartKey, JSON.stringify(cart));
+      else window.localStorage.removeItem(cartKey);
+    } catch {
+      // The cart remains usable in this page if browser storage is unavailable.
+    }
+  }
+
+  window.CremesCartStorage = { key: cartKey, read: readCart, write: writeCart };
 
   function budapestToday() {
     return new Intl.DateTimeFormat('en-CA', {
@@ -116,6 +140,8 @@
   }
 
   function cartProblem() {
+    const unavailable = window.cremesCartItems?.().find(item => item.unavailable);
+    if (unavailable) return 'A(z) „' + unavailable.tortaNev + '” már nem rendelhető. Kérjük, távolítsa el a kosárból.';
     const products = cartProducts();
     const expired = products.find(p => p.product_kind === 'seasonal' && !window.CremesSeasonal.isOrderable(p));
     if (expired) return 'A(z) „' + expired.name + '” rendelése lezárult. Kérjük, távolítsa el a kosárból.';
@@ -136,9 +162,19 @@
     const seasonal = products.some(p => p.product_kind === 'seasonal');
     let problem = cartProblem() || cremesPickupBlock(input.value, products.some(p => Number(p.cartSlices) > 0));
     if (!problem && input.value && !cremesSlotsForDate(input.value).length) {
-      problem = 'Erre a napra nincs választható átvételi idősáv.';
+      const noSharedHours = hours && !window.CremesSeasonal.onlySeasonal(products) &&
+        !window.CREMES_ORDER.slots.some(slot => Number(slot.weekday) === weekdayOf(input.value) &&
+          window.CremesSeasonal.slotFitsHours(slot.label, hours));
+      problem = noSharedHours
+        ? 'Erre a napra nincs közös átvételi idősáv a kosár termékeihez. Kérjük, adja le őket külön rendelésben.'
+        : 'Erre a napra nincs választható átvételi idősáv.';
     }
     input.setCustomValidity(problem);
+    const cartPickupProblem = document.getElementById('cartPickupProblem');
+    if (cartPickupProblem && cartPickupProblem.textContent !== problem) {
+      cartPickupProblem.textContent = problem;
+      cartPickupProblem.hidden = !problem;
+    }
     const message = document.getElementById('seasonalPickupMessage');
     if (message) {
       const dates = bounds.min === bounds.max ? bounds.min : bounds.min + ' – ' + bounds.max;
@@ -172,6 +208,16 @@
     return diff < days;
   }
 
+  function pickupBlackoutMessage(range) {
+    const start = pickupDateFormat.format(new Date(range.starts_on));
+    const dates = range.starts_on === range.ends_on
+      ? start
+      : start + ' – ' + pickupDateFormat.format(new Date(range.ends_on));
+    const label = range.blocks_cakes_only ? 'Tortaátvételi szünet' : 'Átvételi szünet';
+    const message = range.message?.trim() || 'Kérjük, válasszon másik napot.';
+    return label + ' ' + dates + ' ' + message;
+  }
+
   function cremesPickupBlock(dateStr, hasSliceCake) {
     const problem = cartProblem();
     if (problem) return problem;
@@ -180,7 +226,7 @@
     const closed = ranges.find(range =>
       !range.blocks_cakes_only && dateStr >= range.starts_on && dateStr <= range.ends_on
     );
-    if (closed) return closed.message || 'A választott napon nincs átvétel.';
+    if (closed) return pickupBlackoutMessage(closed);
     const bounds = pickupBounds();
     if (dateStr < bounds.min || (bounds.max && dateStr > bounds.max)) return 'Az átvétel napja nem esik a kosárhoz engedélyezett időszakba.';
     if (!hasSliceCake) return '';
@@ -191,7 +237,7 @@
     const hit = ranges.find(range =>
       range.blocks_cakes_only && dateStr >= range.starts_on && dateStr <= range.ends_on
     );
-    if (hit) return hit.message || 'A választott napon torta nem adható át.';
+    if (hit) return pickupBlackoutMessage(hit);
     return '';
   }
 
