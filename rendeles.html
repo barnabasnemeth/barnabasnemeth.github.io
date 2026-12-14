@@ -676,8 +676,6 @@
             </div>
         </div>
 
-        <div id="orderSubmissionPause" class="alert alert-warning mb-4" role="status" hidden></div>
-
         <section id="seasonalOrderSection" aria-labelledby="seasonalOrderTitle" hidden>
             <div class="row justify-content-center">
                 <div class="col-12 col-xl-10">
@@ -1171,7 +1169,6 @@ szezonális termékeink viszont továbbra is elérhetők.</small>
 
         // A modalban a "Rendelés leadása" gombra futtatjuk
         async function finalizeOrderFromModal() {
-            if (cremesRefreshSubmissionPause()) return;
             const form = document.getElementById('orderForm');
 
             // NE küldjön semmit, ha nincs egyetlen tétel sem a kosárban
@@ -1238,13 +1235,8 @@ szezonális termékeink viszont továbbra is elérhetők.</small>
                 renderOrderItemsTable(); // kiüríti a táblázatot és elrejti a kosár dobozt
 
             } catch (err) {
-                if (err.submissionPaused) {
-                    $('#summaryModal').modal('hide');
-                    showAlert('warning', err.message, 10000);
-                } else {
-                    console.error(err);
-                    showAlert('danger', 'Sajnáljuk, hiba történt a mentésnél. Kérjük, próbálja újra.');
-                }
+                console.error(err);
+                showAlert('danger', 'Sajnáljuk, hiba történt a mentésnél. Kérjük, próbálja újra.');
             } finally {
                 btn.disabled = false;
                 btn.innerHTML = oldLabel;
@@ -2519,8 +2511,6 @@ if ([8, 12, 16, 24].includes(slices) && prices[slices]) {
                     </button>
                 </div>
                 <div class="modal-body">
-
-                    <div id="summarySubmissionPause" class="alert alert-warning" role="status" hidden></div>
 
                     <!-- Ügyfél adatok kártya -->
                     <div class="summary-section mb-3">

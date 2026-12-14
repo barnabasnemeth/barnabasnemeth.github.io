@@ -293,6 +293,13 @@
       "updated_at": "2026-10-06T15:59:37.119945+00:00"
     },
     {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "starts_on": "2026-12-24",
+      "ends_on": "2027-01-04",
+      "blocks_cakes_only": false,
+      "message": "Az ünnepi szünet alatt nincs átvétel. Kérjük, válasszon másik napot."
+    },
+    {
       "id": "dc445e4e-032b-41c2-b9dc-37c946c3ca61",
       "name": "Aszalt paradicsomos pogácsa",
       "price_huf": 9390,
@@ -584,14 +591,6 @@
       "monday_block_message": "Hétfőn a cukrászda zárva tart, ezért torta nem választható erre a napra. Ünnepi szezonális termékeink azonban hétfőre is rendelhetők.",
       "placeholder_image_url": "https://cremesdessert.com/images/logo-white.png",
       "updated_at": "2026-10-08T08:55:06.844815+00:00"
-    }
-  ],
-  "order_submission_pauses": [
-    {
-      "id": "00000000-0000-4000-8000-000000000003",
-      "starts_on": "2026-12-24",
-      "ends_on": "2027-01-04",
-      "message": "Az ünnepi szünet alatt nem fogadunk online rendelést. Köszönjük a megértést!"
     }
   ],
   "orders": [],

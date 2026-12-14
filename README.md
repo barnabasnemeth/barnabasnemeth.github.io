@@ -77,18 +77,18 @@ saját átvételi órákkal rendelkező szezonális termék. Több saját sávn�
 időtartam választható. Vegyes kosárnál a heti sávnak teljesen bele kell férnie
 ebbe az időtartamba. A teljes zárások saját sáv esetén is érvényesek.
 
-## Rendelési szünetek
+## Átvételi szünetek
 
-A Supabase projektben futtasd a `supabase/migrations/0007_order_submission_pauses.sql`
-migrációt a `0006_seasonal_pickup_hours.sql` után, majd töltsd fel a frissített
-statikus fájlokat. A migráció létrehozza és előre beállítja a 2026. december
-24-től 2027. január 4-ig tartó ünnepi szünetet.
+A Supabase projektben futtasd a `supabase/migrations/0008_pickup_blackout_periods.sql`
+migrációt a `0007_order_submission_pauses.sql` után, majd töltsd fel a
+frissített statikus fájlokat. A migráció átvételi szünetként viszi át a
+beállított időszakokat, köztük a 2026. december 24. és 2027. január 4.
+közötti ünnepi szünetet.
 
-Az admin **Átvétel és szabályok → Rendelési szünetek** részében új időszak,
+Az admin **Átvétel és szabályok → Átvételi szünetek** részében új időszak,
 kezdő- és zárónap, valamint opcionális vásárlói üzenet adható meg. A meglévő
-időszakok szerkeszthetők és törölhetők. A vásárlók a szünet idején látják az
-üzenetet a rendelési oldalon.
+időszakok szerkeszthetők és törölhetők. A vásárló az üzenetet akkor látja,
+ha az időszakba eső átvételi napot ad meg.
 
-Mindkét határnap beleszámít, budapesti idő szerint. A szünet a beküldés
-napjától függ. A már leadott rendelések és az átvételi szabályok külön
-kezelhetők.
+Mindkét határnap beleszámít. A vásárlók a szünet alatt is rendelhetnek
+másik, elérhető átvételi napra.

@@ -15,7 +15,7 @@ test('seasonal order rules are enforced by PostgreSQL', async t => {
       insert into test_clock.value values ('2026-10-19T08:00:00Z');
       alter function pg_catalog.now() rename to real_now;
       alter function pg_catalog.clock_timestamp() rename to real_clock_timestamp;
-      create function pg_catalog.now() returns timestamptz language sql stable as $$ select instant from test_clock.value $$;
+      create function pg_catalog.now() returns timestamptz language sql stable security definer as $$ select instant from test_clock.value $$;
       create function pg_catalog.clock_timestamp() returns timestamptz language sql volatile as $$ select instant from test_clock.value $$;`);
     const clock = value => db.query('update test_clock.value set instant=$1', [value]);
     await clock('2026-10-19T08:00:00Z');
@@ -107,9 +107,9 @@ test('seasonal order rules are enforced by PostgreSQL', async t => {
     await t.test('cake-only closures do not block seasonal orders, full closures do', async () => {
       await db.exec(`insert into blackout_ranges(starts_on,ends_on,blocks_cakes_only) values ((now() at time zone 'Europe/Budapest')::date,(now() at time zone 'Europe/Budapest')::date,true)`);
       assert.equal((await submit([seasonal])).rows[0].result.ok, true);
-      await db.exec('update blackout_ranges set blocks_cakes_only=false');
+      await db.query('update blackout_ranges set blocks_cakes_only=false where starts_on=$1', [today]);
       await assert.rejects(submit([seasonal]), /nincs átvétel/);
-      await db.exec('delete from blackout_ranges');
+      await db.query('delete from blackout_ranges where starts_on=$1', [today]);
     });
     await t.test('missing pickup slot is rejected even for seasonal-only cart', async () => {
       await db.exec("delete from pickup_slots where label='12–14'");
@@ -165,34 +165,34 @@ test('seasonal order rules are enforced by PostgreSQL', async t => {
         assert.equal((await submit([seasonal], '2026-03-29', '01:00–03:30')).rows[0].result.ok, true);
       } finally { await clock('2026-10-19T08:00:00Z'); }
     });
-    await t.test('submission pauses block the public RPC through the last Budapest day for any pickup date', async () => {
+    await t.test('the migrated holiday blackout blocks both pickup dates but permits ordering during the closure', async () => {
       try {
         await db.exec('set role anon');
-        const pauses = await db.query('select starts_on::text, ends_on::text from order_submission_pauses');
-        assert.deepEqual(pauses.rows, [{ starts_on: '2026-12-24', ends_on: '2027-01-04' }]);
-        await assert.rejects(db.exec("insert into order_submission_pauses (starts_on, ends_on) values ('2026-12-01', '2026-12-01')"), /permission denied/);
-        await assert.rejects(db.query("select private.submit_order('{}'::jsonb)"), /permission denied/);
+        const pauses = await db.query("select ends_on::text, blocks_cakes_only, message from blackout_ranges where starts_on='2026-12-24'");
+        assert.deepEqual(pauses.rows, [{
+          ends_on: '2027-01-04',
+          blocks_cakes_only: false,
+          message: 'Az ünnepi szünet alatt nincs átvétel. Kérjük, válasszon másik napot.'
+        }]);
+        await assert.rejects(db.exec("insert into blackout_ranges (starts_on, ends_on) values ('2026-12-01', '2026-12-01')"), /permission denied/);
       } finally { await db.exec('reset role'); }
       try {
-        await clock('2026-12-23T22:59:59Z');
-        assert.equal((await submit([cake], '2027-01-06', '12:00–14:00')).rows[0].result.ok, true);
-        for (const instant of ['2026-12-23T23:00:00Z', '2027-01-04T22:59:59Z']) {
-          await clock(instant);
-          await db.exec('set role anon');
-          await assert.rejects(submit([cake], '2027-01-07', '12:00–14:00'), {
-            message: /ünnepi szünet/,
-            detail: 'order_submission_paused'
-          });
-          await db.exec('reset role');
-        }
-        await clock('2027-01-04T23:00:00Z');
-        assert.equal((await submit([cake], '2027-01-07', '12:00–14:00')).rows[0].result.ok, true);
-      } finally {
+        await clock('2026-12-20T08:00:00Z');
+        await db.exec('update order_settings set block_cakes_on_monday=false; set role anon');
+        await assert.rejects(submit([cake], '2026-12-24', '12:00–14:00'), /nincs átvétel/);
+        await assert.rejects(submit([cake], '2027-01-04', '12:00–14:00'), /nincs átvétel/);
+        assert.equal((await submit([cake], '2026-12-23', '12:00–14:00')).rows[0].result.ok, true);
+        assert.equal((await submit([cake], '2027-01-05', '12:00–14:00')).rows[0].result.ok, true);
         await db.exec('reset role');
+        await clock('2026-12-27T08:00:00Z');
+        await db.exec('set role anon');
+        assert.equal((await submit([cake], '2027-01-05', '12:00–14:00')).rows[0].result.ok, true);
+      } finally {
+        await db.exec('reset role; update order_settings set block_cakes_on_monday=true');
         await clock('2026-10-19T08:00:00Z');
       }
     });
-    await t.test('only listed admins can manage submission pauses', async () => {
+    await t.test('only listed admins can manage pickup blackouts', async () => {
       const adminId = '77777777-7777-7777-7777-777777777777';
       await db.exec(`insert into auth.users values ('${adminId}');
         insert into admin_users (user_id) values ('${adminId}');
@@ -201,15 +201,15 @@ test('seasonal order rules are enforced by PostgreSQL', async t => {
         $$;
         set role authenticated`);
       try {
-        const create = () => db.query("insert into order_submission_pauses (starts_on, ends_on) values ('2026-10-19', '2026-10-19') returning id");
+        const create = () => db.query("insert into blackout_ranges (starts_on, ends_on, blocks_cakes_only) values ('2026-10-22', '2026-10-22', false) returning id");
         await assert.rejects(create(), /row-level security/);
         await db.query("select set_config('request.jwt.claim.sub', $1, false)", [adminId]);
         const id = (await create()).rows[0].id;
-        await assert.rejects(submit([seasonal]), /átmenetileg szünetel/);
-        await db.query("update order_submission_pauses set message='Próbaszünet' where id=$1", [id]);
-        await assert.rejects(submit([seasonal]), /Próbaszünet/);
-        await assert.rejects(db.query("update order_submission_pauses set ends_on='2026-10-18' where id=$1", [id]), /order_submission_pause_dates/);
-        await db.query('delete from order_submission_pauses where id=$1', [id]);
+        await assert.rejects(submit([cake], '2026-10-22', '12:00–14:00'), /nincs átvétel/);
+        const edited = await db.query("update blackout_ranges set message='Próbaszünet' where id=$1 returning message", [id]);
+        assert.equal(edited.rows[0].message, 'Próbaszünet');
+        await assert.rejects(db.query("update blackout_ranges set ends_on='2026-10-18' where id=$1", [id]), /blackout_range_chk/);
+        await db.query('delete from blackout_ranges where id=$1', [id]);
         assert.equal((await submit([cake], '2026-10-22', '12:00–14:00')).rows[0].result.ok, true);
       } finally {
         await db.exec("reset role; reset request.jwt.claim.sub");

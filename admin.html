@@ -262,11 +262,11 @@
                         <div id="settingsContent" class="stack" hidden>
                             <section class="surface surface-pad">
                                 <div class="section-head">
-                                    <h2>Rendelési szünetek</h2>
-                                    <button id="orderPauseAdd" class="btn btn-secondary" type="button" disabled>+ Új időszak</button>
+                                    <h2>Átvételi szünetek</h2>
+                                    <button id="blackoutAddOpen" class="btn btn-secondary" type="button">+ Új időszak</button>
                                 </div>
-                                <p class="hint">A megadott napokon minden új online rendelés szünetel, a választott átvételi naptól függetlenül. Mindkét határnap beleszámít, budapesti idő szerint.</p>
-                                <div id="orderPauseList"></div>
+                                <p class="hint">A kezdő- és zárónap is beleszámít. A vásárlók a szünet alatt is rendelhetnek másik, elérhető átvételi napra.</p>
+                                <div id="blackoutList"></div>
                             </section>
 
                             <form id="leadForm" class="surface surface-pad settings-card">
@@ -404,13 +404,6 @@
                                 <div id="slotsList"></div>
                             </section>
 
-                            <section class="surface surface-pad">
-                                <div class="section-head">
-                                    <h2>Zárolt átvételi időszakok</h2>
-                                    <button id="blackoutAddOpen" class="btn btn-secondary" type="button">+ Új időszak</button>
-                                </div>
-                                <div id="blackoutList"></div>
-                            </section>
                         </div>
                     </div>
                 </section>
@@ -785,6 +778,7 @@
                 </form>
 
                 <form id="blackoutForm" data-drawer-panel="blackout" hidden autocomplete="off">
+                    <input id="blackoutId" type="hidden">
                     <div class="form-grid">
                         <div class="field">
                             <label for="blackoutStart">Kezdet</label>
@@ -796,34 +790,16 @@
                         </div>
                     </div>
                     <div class="field" style="margin-top:12px">
-                        <label for="blackoutMessage">Üzenet a vendégnek</label>
-                        <input id="blackoutMessage" class="input" type="text" maxlength="1000">
+                        <label for="blackoutMessage">Üzenet a vendégnek (opcionális)</label>
+                        <textarea id="blackoutMessage" class="textarea" maxlength="1000"></textarea>
                     </div>
                     <label class="switch" style="margin-top:12px">
-                        <input id="blackoutCakes" type="checkbox" checked>
+                        <input id="blackoutCakes" type="checkbox">
                         <span class="switch-track" aria-hidden="true"></span>
                         <span class="switch-text"></span>
-                        <span class="switch-label">Csak torta</span>
+                        <span class="switch-label">Csak a torták átvételét tiltja</span>
                     </label>
-                    <p class="hint" style="margin-top:8px">Kikapcsolva a teljes időszak zárva van, nem csak a tortarendelés.</p>
-                </form>
-
-                <form id="orderPauseForm" data-drawer-panel="orderPause" hidden autocomplete="off">
-                    <input type="hidden" id="orderPauseId">
-                    <div class="form-grid">
-                        <div class="field">
-                            <label for="orderPauseStart">Első nap</label>
-                            <input id="orderPauseStart" class="input" type="date" required>
-                        </div>
-                        <div class="field">
-                            <label for="orderPauseEnd">Utolsó nap</label>
-                            <input id="orderPauseEnd" class="input" type="date" required>
-                        </div>
-                    </div>
-                    <div class="field" style="margin-top:12px">
-                        <label for="orderPauseMessage">Üzenet a vendégnek (opcionális)</label>
-                        <textarea id="orderPauseMessage" class="textarea" maxlength="1000"></textarea>
-                    </div>
+                    <p class="hint" style="margin-top:8px">Kikapcsolva minden termék átvétele szünetel.</p>
                 </form>
             </div>
             <footer class="drawer-foot">
