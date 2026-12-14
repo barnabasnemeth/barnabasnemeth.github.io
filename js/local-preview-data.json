@@ -586,6 +586,14 @@
       "updated_at": "2026-10-08T08:55:06.844815+00:00"
     }
   ],
+  "order_submission_pauses": [
+    {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "starts_on": "2026-12-24",
+      "ends_on": "2027-01-04",
+      "message": "Az ünnepi szünet alatt nem fogadunk online rendelést. Köszönjük a megértést!"
+    }
+  ],
   "orders": [],
   "order_items": []
 }

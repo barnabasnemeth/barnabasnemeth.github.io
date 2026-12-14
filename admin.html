@@ -260,6 +260,15 @@
                         </header>
                         <div id="settingsState"></div>
                         <div id="settingsContent" class="stack" hidden>
+                            <section class="surface surface-pad">
+                                <div class="section-head">
+                                    <h2>Rendelési szünetek</h2>
+                                    <button id="orderPauseAdd" class="btn btn-secondary" type="button" disabled>+ Új időszak</button>
+                                </div>
+                                <p class="hint">A megadott napokon minden új online rendelés szünetel, a választott átvételi naptól függetlenül. Mindkét határnap beleszámít, budapesti idő szerint.</p>
+                                <div id="orderPauseList"></div>
+                            </section>
+
                             <form id="leadForm" class="surface surface-pad settings-card">
                                 <h2>Rendelési határidő</h2>
                                 <div class="form-grid">
@@ -397,7 +406,7 @@
 
                             <section class="surface surface-pad">
                                 <div class="section-head">
-                                    <h2>Zárolt időszakok</h2>
+                                    <h2>Zárolt átvételi időszakok</h2>
                                     <button id="blackoutAddOpen" class="btn btn-secondary" type="button">+ Új időszak</button>
                                 </div>
                                 <div id="blackoutList"></div>
@@ -797,6 +806,24 @@
                         <span class="switch-label">Csak torta</span>
                     </label>
                     <p class="hint" style="margin-top:8px">Kikapcsolva a teljes időszak zárva van, nem csak a tortarendelés.</p>
+                </form>
+
+                <form id="orderPauseForm" data-drawer-panel="orderPause" hidden autocomplete="off">
+                    <input type="hidden" id="orderPauseId">
+                    <div class="form-grid">
+                        <div class="field">
+                            <label for="orderPauseStart">Első nap</label>
+                            <input id="orderPauseStart" class="input" type="date" required>
+                        </div>
+                        <div class="field">
+                            <label for="orderPauseEnd">Utolsó nap</label>
+                            <input id="orderPauseEnd" class="input" type="date" required>
+                        </div>
+                    </div>
+                    <div class="field" style="margin-top:12px">
+                        <label for="orderPauseMessage">Üzenet a vendégnek (opcionális)</label>
+                        <textarea id="orderPauseMessage" class="textarea" maxlength="1000"></textarea>
+                    </div>
                 </form>
             </div>
             <footer class="drawer-foot">

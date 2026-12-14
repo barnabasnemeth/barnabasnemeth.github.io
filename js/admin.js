@@ -28,6 +28,7 @@
     extrasLoaded: false,
     slots: [],
     blackouts: [],
+    orderPauses: [],
     moving: false,
     savingOrder: false,
     userEmail: '',
@@ -1598,6 +1599,77 @@
     });
   }
 
+  async function loadOrderPauses() {
+    const list = $('orderPauseList');
+    const { data, error } = await client().from('order_submission_pauses').select('*').order('starts_on');
+    $('orderPauseAdd').disabled = !!error;
+    if (error) {
+      const message = ['42P01', 'PGRST205'].includes(error.code)
+        ? 'A rendelési szünetekhez futtatni kell a 0007_order_submission_pauses.sql migrációt.'
+        : 'Nem sikerült betölteni a rendelési szüneteket.';
+      list.replaceChildren(messageCard(message, '', loadOrderPauses));
+      return;
+    }
+
+    state.orderPauses = data || [];
+    list.replaceChildren();
+    if (!state.orderPauses.length) {
+      list.append(h('p', { class: 'hint', text: 'Nincs beállított rendelési szünet.' }));
+      return;
+    }
+    state.orderPauses.forEach(range => {
+      list.append(h('div', { class: 'slot-row' },
+        h('div', { class: 'entity-main' },
+          h('div', { class: 'entity-title', text: formatDay(range.starts_on) + ' – ' + formatDay(range.ends_on) }),
+          range.message && h('p', { class: 'entity-meta', text: range.message })
+        ),
+        h('button', { class: 'btn btn-ghost', type: 'button', text: 'Szerkesztés', 'data-edit-order-pause': range.id })
+      ));
+    });
+  }
+
+  function openOrderPause(range) {
+    $('orderPauseId').value = range?.id || '';
+    $('orderPauseStart').value = range?.starts_on || '';
+    $('orderPauseEnd').value = range?.ends_on || '';
+    $('orderPauseEnd').setCustomValidity('');
+    $('orderPauseMessage').value = range?.message || '';
+    openDrawer({
+      title: range ? 'Rendelési szünet szerkesztése' : 'Új rendelési szünet',
+      panel: 'orderPause', formId: 'orderPauseForm', deletable: !!range
+    });
+  }
+
+  async function saveOrderPause() {
+    const end = $('orderPauseEnd');
+    const payload = {
+      starts_on: $('orderPauseStart').value,
+      ends_on: end.value,
+      message: $('orderPauseMessage').value.trim()
+    };
+    end.setCustomValidity(payload.ends_on < payload.starts_on ? 'Az utolsó nap nem lehet korábbi az első napnál.' : '');
+    if (!$('orderPauseForm').reportValidity()) return;
+
+    const id = $('orderPauseId').value;
+    const table = client().from('order_submission_pauses');
+    const { error } = await (id ? table.update(payload).eq('id', id) : table.insert(payload));
+    if (error) { toastError(error); return; }
+    closeDrawer();
+    toastOk('Rendelési szünet mentve');
+    await loadOrderPauses();
+  }
+
+  async function deleteOrderPause() {
+    if (!await confirmAction('Biztosan törlöd ezt a rendelési szünetet?', 'Ez a művelet nem vonható vissza.')) return;
+    await withBusy($('drawerDelete'), async () => {
+      const { error } = await client().from('order_submission_pauses').delete().eq('id', $('orderPauseId').value);
+      if (error) { toastError(error); return; }
+      closeDrawer();
+      toastOk('Rendelési szünet törölve');
+      await loadOrderPauses();
+    });
+  }
+
   async function loadSettings() {
     const first = $('settingsContent').hidden;
     if (first) {
@@ -1635,6 +1707,7 @@
       renderBlackouts();
       $('settingsState').hidden = true;
       $('settingsContent').hidden = false;
+      await loadOrderPauses();
     } catch (error) {
       if ($('settingsContent').hidden) {
         $('settingsState').hidden = false;
@@ -1886,6 +1959,7 @@
       else if (state.drawerPanel === 'pogacsa') deletePogacsa();
       else if (state.drawerPanel === 'hours') deleteHours();
       else if (state.drawerPanel === 'extra') deleteExtra();
+      else if (state.drawerPanel === 'orderPause') deleteOrderPause();
     });
 
     document.addEventListener('click', (event) => {
@@ -2007,6 +2081,19 @@
       if (!button) return;
       const range = state.blackouts.find((item) => item.id === button.getAttribute('data-delete-blackout'));
       if (range) deleteBlackout(range);
+    });
+
+    $('orderPauseAdd').addEventListener('click', () => openOrderPause(null));
+    $('orderPauseList').addEventListener('click', (event) => {
+      const button = event.target.closest('[data-edit-order-pause]');
+      if (button) openOrderPause(state.orderPauses.find(range => range.id === button.dataset.editOrderPause));
+    });
+    ['orderPauseStart', 'orderPauseEnd'].forEach(id => {
+      $(id).addEventListener('input', () => $('orderPauseEnd').setCustomValidity(''));
+    });
+    $('orderPauseForm').addEventListener('submit', (event) => {
+      event.preventDefault();
+      withBusy(event.submitter || $('drawerSave'), saveOrderPause);
     });
 
     $('confirmCancel').addEventListener('click', () => finishConfirm(false));

@@ -165,6 +165,56 @@ test('seasonal order rules are enforced by PostgreSQL', async t => {
         assert.equal((await submit([seasonal], '2026-03-29', '01:00–03:30')).rows[0].result.ok, true);
       } finally { await clock('2026-10-19T08:00:00Z'); }
     });
+    await t.test('submission pauses block the public RPC through the last Budapest day for any pickup date', async () => {
+      try {
+        await db.exec('set role anon');
+        const pauses = await db.query('select starts_on::text, ends_on::text from order_submission_pauses');
+        assert.deepEqual(pauses.rows, [{ starts_on: '2026-12-24', ends_on: '2027-01-04' }]);
+        await assert.rejects(db.exec("insert into order_submission_pauses (starts_on, ends_on) values ('2026-12-01', '2026-12-01')"), /permission denied/);
+        await assert.rejects(db.query("select private.submit_order('{}'::jsonb)"), /permission denied/);
+      } finally { await db.exec('reset role'); }
+      try {
+        await clock('2026-12-23T22:59:59Z');
+        assert.equal((await submit([cake], '2027-01-06', '12:00–14:00')).rows[0].result.ok, true);
+        for (const instant of ['2026-12-23T23:00:00Z', '2027-01-04T22:59:59Z']) {
+          await clock(instant);
+          await db.exec('set role anon');
+          await assert.rejects(submit([cake], '2027-01-07', '12:00–14:00'), {
+            message: /ünnepi szünet/,
+            detail: 'order_submission_paused'
+          });
+          await db.exec('reset role');
+        }
+        await clock('2027-01-04T23:00:00Z');
+        assert.equal((await submit([cake], '2027-01-07', '12:00–14:00')).rows[0].result.ok, true);
+      } finally {
+        await db.exec('reset role');
+        await clock('2026-10-19T08:00:00Z');
+      }
+    });
+    await t.test('only listed admins can manage submission pauses', async () => {
+      const adminId = '77777777-7777-7777-7777-777777777777';
+      await db.exec(`insert into auth.users values ('${adminId}');
+        insert into admin_users (user_id) values ('${adminId}');
+        create or replace function auth.uid() returns uuid language sql stable as $$
+          select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
+        $$;
+        set role authenticated`);
+      try {
+        const create = () => db.query("insert into order_submission_pauses (starts_on, ends_on) values ('2026-10-19', '2026-10-19') returning id");
+        await assert.rejects(create(), /row-level security/);
+        await db.query("select set_config('request.jwt.claim.sub', $1, false)", [adminId]);
+        const id = (await create()).rows[0].id;
+        await assert.rejects(submit([seasonal]), /átmenetileg szünetel/);
+        await db.query("update order_submission_pauses set message='Próbaszünet' where id=$1", [id]);
+        await assert.rejects(submit([seasonal]), /Próbaszünet/);
+        await assert.rejects(db.query("update order_submission_pauses set ends_on='2026-10-18' where id=$1", [id]), /order_submission_pause_dates/);
+        await db.query('delete from order_submission_pauses where id=$1', [id]);
+        assert.equal((await submit([cake], '2026-10-22', '12:00–14:00')).rows[0].result.ok, true);
+      } finally {
+        await db.exec("reset role; reset request.jwt.claim.sub");
+      }
+    });
     await t.test('anonymous users cannot see inactive products or edit the catalog', async () => {
       await db.exec("update products set is_available=false where product_kind='seasonal'; set role anon");
       assert.equal((await db.query("select * from products where product_kind='seasonal'")).rows.length, 0);

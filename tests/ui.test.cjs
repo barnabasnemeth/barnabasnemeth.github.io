@@ -10,7 +10,7 @@ const cake = { ...active, id: 'dddddddd-dddd-dddd-dddd-dddddddddddd', name: 'Tor
 const christmas = { ...active, pickup_from: '2026-12-23', pickup_until: '2026-12-23', pickup_time_from: '10:00:00', pickup_time_until: '12:00:00' };
 const settle = () => new Promise(resolve => setTimeout(resolve, 25));
 
-async function page(file, rows, scripts, now = '2026-10-19T08:00:00Z', legacySchema = false) {
+async function page(file, rows, scripts, now = '2026-10-19T08:00:00Z', legacySchema = false, pauses = []) {
   const errors = [];
   const vc = new VirtualConsole();
   vc.on('jsdomError', e => errors.push(e));
@@ -31,7 +31,8 @@ async function page(file, rows, scripts, now = '2026-10-19T08:00:00Z', legacySch
     auth: { getSession: async () => ({ data: { session: { user: { email: 'admin@example.com' } } } }) },
     rpc: async () => ({ data: true }),
     from(table) {
-      let list = table === 'products' ? [...rows] : table === 'order_settings' ? [settings] : table === 'pickup_slots' ? Array.from({ length: 7 }, (_, weekday) => ({ weekday, label: '12–14', sort_order: 0 })) : [];
+      const editable = table === 'order_submission_pauses' ? pauses : rows;
+      let list = table === 'products' || table === 'order_submission_pauses' ? [...editable] : table === 'order_settings' ? [settings] : table === 'pickup_slots' ? Array.from({ length: 7 }, (_, weekday) => ({ weekday, label: '12–14', sort_order: 0 })) : [];
       let op = 'read'; let payload; let selection = '';
       const q = {
         select(columns) { selection = columns || ''; return q; }, order() { return q; }, limit() { return q; },
@@ -50,8 +51,8 @@ async function page(file, rows, scripts, now = '2026-10-19T08:00:00Z', legacySch
             }
           }
           if (op === 'update') list.forEach(r => Object.assign(r, payload));
-          if (op === 'insert') rows.push({ id: 'new-id', ...payload });
-          if (op === 'delete') list.forEach(r => rows.splice(rows.indexOf(r), 1));
+          if (op === 'insert') editable.push({ id: 'new-id', ...payload });
+          if (op === 'delete') list.forEach(r => editable.splice(editable.indexOf(r), 1));
           return Promise.resolve({ data: list, error: null }).then(resolve, reject);
         }
       };
@@ -116,6 +117,34 @@ test('admin can save a seasonal product without custom hours before the migratio
   } finally { dom.window.close(); }
 });
 for (const orderPage of ['rendeles.html', 'rendeles/index.html']) {
+test(orderPage + ': a submission pause shows the message and blocks checkout across Budapest midnight', async () => {
+  const pauses = [{ starts_on: '2026-12-24', ends_on: '2027-01-04', message: '<Ünnepi szünet>' }];
+  const { dom, w, errors, setNow } = await page(orderPage, [active, cake], ['js/seasonal.js', 'js/order-page.js', 'inline'], '2026-12-23T22:59:59Z', false, pauses);
+  try {
+    const doc = w.document;
+    const notice = doc.getElementById('orderSubmissionPause');
+    const buttons = ['btnSummary', 'btnSummaryFromCart'].map(id => doc.getElementById(id));
+    assert.equal(notice.hidden, true);
+    setNow('2026-12-23T23:00:00Z');
+    w.cremesRefreshPickupConstraints();
+    assert.equal(notice.hidden, false);
+    assert.match(notice.textContent, /2026\. 12\. 24\. – 2027\. 01\. 04\. <Ünnepi szünet>/);
+    assert.equal(notice.children.length, 0);
+    assert.ok(buttons.every(button => button.disabled));
+    doc.querySelector('#seasonalProductsGrid .add-to-cart-btn').click();
+    assert.equal(w.cremesValidateOrderForm(), false);
+    await assert.rejects(w.cremesSubmitOrder({ pickup_date: '2027-01-07' }), /Ünnepi szünet/);
+    setNow('2027-01-04T22:59:59Z');
+    w.cremesRefreshPickupConstraints();
+    assert.equal(notice.hidden, false);
+    setNow('2027-01-04T23:00:00Z');
+    w.cremesRefreshPickupConstraints();
+    assert.equal(notice.hidden, true);
+    assert.ok(buttons.every(button => !button.disabled));
+    assert.deepEqual(errors, []);
+  } finally { dom.window.close(); }
+});
+
 test(orderPage + ': Christmas items offer only their configured pickup slot', async () => {
   const { dom, w, errors, setNow } = await page(orderPage, [christmas, cake], ['js/seasonal.js', 'js/order-page.js', 'inline']);
   try {
@@ -151,12 +180,19 @@ test(orderPage + ': Christmas items offer only their configured pickup slot', as
 });
 
 test(orderPage + ': seasonal cart, mixed cart and removal obey pickup and fee rules', async () => {
-  const { dom, w, errors } = await page(orderPage, [active, expired, hidden, cake], ['js/seasonal.js', 'js/order-page.js', 'inline']);
+  const box = { ...active, id: 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee', name: 'Ünnepi Box' };
+  const { dom, w, errors } = await page(orderPage, [cake, active, expired, hidden, box], ['js/seasonal.js', 'js/order-page.js', 'inline']);
   try {
-    const section = w.document.getElementById('seasonalOrderSection');
-    assert.ok(section, 'seasonal order section exists');
-    assert.equal(section.querySelectorAll('.product-card').length, 1);
+    const doc = w.document;
+    const section = doc.getElementById('seasonalOrderSection');
+    assert.equal(doc.getElementById('orderSubmissionPause').nextElementSibling, section);
+    assert.equal(doc.querySelector('main > header').nextElementSibling.id, 'orderSubmissionPause');
+    assert.equal(section.hidden, false);
+    assert.deepEqual(Array.from(section.querySelectorAll('.product-name'), name => name.textContent), ['Ünnepi bejgli', 'Ünnepi Box']);
     assert.equal(section.querySelector('img').getAttribute('src'), '/images/logo.png');
+    section.querySelectorAll('.add-to-cart-btn')[1].click();
+    assert.equal(w.cremesCartItems()[0].productId, box.id);
+    doc.querySelector('#orderItemsTableBody [data-remove-id]').click();
     section.querySelector('.add-to-cart-btn').click();
     const today = w.CremesSeasonal.budapestNow().slice(0, 10);
     const date = w.document.getElementById('atvetel_napja');
@@ -186,6 +222,46 @@ test(orderPage + ': seasonal cart, mixed cart and removal obey pickup and fee ru
   } finally { dom.window.close(); }
 });
 }
+test('admin can add, edit and delete a submission pause with a customer message', async () => {
+  const pauses = [];
+  const { dom, w, errors } = await page('admin.html', [], ['js/seasonal.js', 'js/admin.js'], undefined, false, pauses);
+  try {
+    const doc = w.document;
+    const form = doc.getElementById('orderPauseForm');
+    const start = doc.getElementById('orderPauseStart');
+    const end = doc.getElementById('orderPauseEnd');
+    const message = doc.getElementById('orderPauseMessage');
+    const save = async () => {
+      form.dispatchEvent(new w.Event('submit', { cancelable: true }));
+      await settle();
+    };
+    doc.getElementById('orderPauseAdd').click();
+    start.value = '2026-12-24';
+    end.value = '2026-12-23';
+    await save();
+    assert.match(end.validationMessage, /nem lehet korábbi/);
+    assert.equal(pauses.length, 0);
+    end.value = '2027-01-04';
+    end.dispatchEvent(new w.Event('input'));
+    message.value = '  Ünnepi szünet  ';
+    await save();
+    assert.deepEqual(pauses[0], {
+      id: 'new-id', starts_on: '2026-12-24', ends_on: '2027-01-04', message: 'Ünnepi szünet'
+    });
+    doc.querySelector('[data-edit-order-pause]').click();
+    assert.equal(message.value, 'Ünnepi szünet');
+    message.value = '';
+    await save();
+    assert.equal(pauses[0].message, '');
+    doc.querySelector('[data-edit-order-pause]').click();
+    doc.getElementById('drawerDelete').click();
+    doc.getElementById('confirmOk').click();
+    await settle();
+    assert.equal(pauses.length, 0);
+    assert.deepEqual(errors, []);
+  } finally { dom.window.close(); }
+});
+
 test('admin can add and edit seasonal products with Budapest deadline and logo preview', async () => {
   const rows = [{ ...active }, { ...cake }];
   const { dom, w, errors } = await page('admin.html', rows, ['js/seasonal.js', 'js/admin.js']);

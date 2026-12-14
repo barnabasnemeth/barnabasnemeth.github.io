@@ -27,17 +27,21 @@
 
   async function fetchOrderData() {
     const client = window.cremesSupabase();
-    const [productsRes, settingsRes, slotsRes, blackoutsRes] = await Promise.all([
+    const [productsRes, settingsRes, slotsRes, blackoutsRes, pausesRes] = await Promise.all([
       window.CremesSeasonal.selectWithPickupHours(
         columns => client.from('products').select(columns).eq('is_available', true).order('sort_order'),
         'id,name,dietary_tags,image_url,show_on_homepage,is_available,sort_order,product_kind,seasonal_price_huf,order_until,pickup_from,pickup_until,product_prices(slices,price_huf)'
       ),
       client.from('order_settings').select('*').eq('id', 1).single(),
       client.from('pickup_slots').select('weekday,label,sort_order').order('sort_order'),
-      client.from('blackout_ranges').select('starts_on,ends_on,blocks_cakes_only,message').order('starts_on')
+      client.from('blackout_ranges').select('starts_on,ends_on,blocks_cakes_only,message').order('starts_on'),
+      client.from('order_submission_pauses').select('starts_on,ends_on,message')
+        .order('ends_on', { ascending: false }).order('starts_on', { ascending: false }).order('id')
     ]);
 
-    const error = productsRes.error || settingsRes.error || slotsRes.error || blackoutsRes.error;
+    const missingPausesTable = ['42P01', 'PGRST205'].includes(pausesRes.error?.code);
+    const error = productsRes.error || settingsRes.error || slotsRes.error || blackoutsRes.error ||
+      (!missingPausesTable && pausesRes.error);
     if (error) throw error;
 
     const products = (productsRes.data || []).map(row => {
@@ -69,7 +73,8 @@
       products,
       settings: settingsRes.data,
       slots: slotsRes.data || [],
-      blackouts: blackoutsRes.data || []
+      blackouts: blackoutsRes.data || [],
+      submissionPauses: pausesRes.data || []
     };
     return window.CREMES_ORDER;
   }
@@ -124,9 +129,34 @@
     return '';
   }
 
+  function cremesRefreshSubmissionPause() {
+    const today = budapestToday();
+    const pause = window.CREMES_ORDER?.submissionPauses?.find(range =>
+      today >= range.starts_on && today <= range.ends_on
+    );
+    const message = pause ? (pause.message?.trim() || 'Az online rendelés átmenetileg szünetel.') : '';
+    const dates = pause
+      ? 'Rendelési szünet ' + window.CremesSeasonal.dateLabel(pause.starts_on) +
+        (pause.ends_on === pause.starts_on ? '' : ' – ' + window.CremesSeasonal.dateLabel(pause.ends_on))
+      : '';
+    for (const id of ['orderSubmissionPause', 'summarySubmissionPause']) {
+      const notice = document.getElementById(id);
+      if (!notice) continue;
+      const text = message ? dates + ' ' + message : '';
+      if (notice.textContent !== text) notice.textContent = text;
+      notice.hidden = !pause;
+    }
+    for (const id of ['btnSummary', 'btnSummaryFromCart']) {
+      const button = document.getElementById(id);
+      if (button) button.disabled = !!pause;
+    }
+    return message;
+  }
+
   function cremesRefreshPickupConstraints() {
     const input = document.getElementById('atvetel_napja');
     if (!input || !window.CREMES_ORDER) return;
+    cremesRefreshSubmissionPause();
     const bounds = pickupBounds();
     input.min = bounds.min;
     if (bounds.max) input.max = bounds.max;
@@ -243,6 +273,8 @@
   }
 
   async function cremesSubmitOrder(body) {
+    const pauseMessage = cremesRefreshSubmissionPause();
+    if (pauseMessage) throw Object.assign(new Error(pauseMessage), { submissionPaused: true });
     cremesRefreshPickupConstraints();
     const problem = cremesPickupBlock(body.pickup_date, cartProducts().some(p => Number(p.cartSlices) > 0));
     if (problem) throw new Error(problem);
@@ -253,7 +285,7 @@
     const { data, error } = await client.rpc('submit_order', { payload: body });
     if (error) {
       const message = error.message || 'Sajnáljuk, hiba történt a mentésnél.';
-      throw new Error(message);
+      throw Object.assign(new Error(message), { submissionPaused: error.details === 'order_submission_paused' });
     }
     if (!data || data.ok !== true || data.order_number == null) {
       throw new Error('A rendelés mentése nem sikerült.');
@@ -262,6 +294,7 @@
   }
 
   function cremesValidateOrderForm() {
+    if (cremesRefreshSubmissionPause()) return false;
     cremesRefreshPickupConstraints();
     const form = document.getElementById('orderForm');
     const name = document.getElementById('nev');
@@ -287,6 +320,7 @@
   window.cremesApplyOrderCopy = cremesApplyOrderCopy;
   window.cremesSubmitOrder = cremesSubmitOrder;
   window.cremesRefreshPickupConstraints = cremesRefreshPickupConstraints;
+  window.cremesRefreshSubmissionPause = cremesRefreshSubmissionPause;
   window.cremesValidateOrderForm = cremesValidateOrderForm;
 
   document.addEventListener('input', event => {
@@ -297,6 +331,7 @@
     cremesEnsureOrderData()
       .then(data => {
         cremesApplyOrderCopy(data);
+        cremesRefreshSubmissionPause();
         if (typeof window.updatePickupSlots === 'function') window.updatePickupSlots();
         if (typeof window.renderOrderItemsTable === 'function') window.renderOrderItemsTable();
       })

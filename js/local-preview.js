@@ -21,7 +21,11 @@
 
   async function readData() {
     const stored = window.localStorage.getItem(KEY);
-    if (stored) return JSON.parse(stored);
+    if (stored) {
+      const data = JSON.parse(stored);
+      data.order_submission_pauses ??= [];
+      return data;
+    }
     if (!initialData) initialData = fetch('/js/local-preview-data.json').then(async response => {
       if (!response.ok) throw new Error('A helyi mintaadatok nem tölthetők be.');
       const data = await response.json();
