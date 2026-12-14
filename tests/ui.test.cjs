@@ -186,7 +186,7 @@ test(orderPage + ': seasonal cart, mixed cart and removal obey pickup and fee ru
     const doc = w.document;
     const section = doc.getElementById('seasonalOrderSection');
     assert.equal(doc.getElementById('orderSubmissionPause').nextElementSibling, section);
-    assert.equal(doc.querySelector('main > header').nextElementSibling.id, 'orderSubmissionPause');
+    assert.ok(doc.querySelector('main > header').nextElementSibling.querySelector('.guest-notice'));
     assert.equal(section.hidden, false);
     assert.deepEqual(Array.from(section.querySelectorAll('.product-name'), name => name.textContent), ['Ünnepi bejgli', 'Ünnepi Box']);
     assert.equal(section.querySelector('img').getAttribute('src'), '/images/logo.png');
